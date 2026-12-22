@@ -20427,12 +20427,73 @@ const QUALITY = {
   ultra: { level: "ultra", label: "Ultra", desc: "Mata fechadíssima, folhas vazadas, sombras nítidas e longe. Para PCs fortes.", pixelRatio: Math.min(dpr, 2), aa: true, shadows: true, shadowMap: 4096, shadowRange: 75, viewDist: 230, forestFill: 2.4, undergrowth: 1.6, fauna: 1.3, fancyLeaves: true },
   alto: { level: "alto", label: "Alto", desc: "Mata fechada, sombras suaves, boa distância de visão.", pixelRatio: Math.min(dpr, 1.25), aa: true, shadows: true, shadowMap: 2048, shadowRange: 60, viewDist: 180, forestFill: 1.7, undergrowth: 1.1, fauna: 1, fancyLeaves: true },
   medio: { level: "medio", label: "Médio", desc: "Equilíbrio: menos árvores de fundo, sombras mais simples.", pixelRatio: 1, aa: false, shadows: true, shadowMap: 1024, shadowRange: 45, viewDist: 135, forestFill: 1.1, undergrowth: 0.7, fauna: 0.8, fancyLeaves: false },
-  baixo: { level: "baixo", label: "Baixo", desc: "Para notebooks e celulares: sem sombras, mata mais aberta.", pixelRatio: Math.min(dpr, 1) * 0.85, aa: false, shadows: false, shadowMap: 512, shadowRange: 30, viewDist: 95, forestFill: 0.6, undergrowth: 0.3, fauna: 0.6, fancyLeaves: false }
+  baixo: { level: "baixo", label: "Baixo", desc: "Bem seco, para notebook fraco: cores lisas, sem sombras, sem capim, sem nuvens e visão curta.", dry: true, pixelRatio: Math.min(dpr, 1) * 0.7, aa: false, shadows: false, shadowMap: 512, shadowRange: 30, viewDist: 62, forestFill: 0.2, undergrowth: 0, fauna: 0.5, fancyLeaves: false }
 };
 const LEVELS = ["ultra", "alto", "medio", "baixo"];
 const KEY$1 = "sc_graficos";
+/* Vídeo integrado (ou Chrome desenhando pelo processador) começa no Baixo. */
+let weakGpuCache = null;
+function weakGpu() {
+  if (weakGpuCache !== null) return weakGpuCache;
+  weakGpuCache = false;
+  try {
+    const gl = document.createElement("canvas").getContext("webgl"), ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    const n = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";
+    weakGpuCache = /swiftshader|llvmpipe|basic render|intel(?!.*arc)|radeon\(tm\) graphics|vega \d+ graphics/i.test(n);
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  } catch {
+  }
+  return weakGpuCache;
+}
+/* Contador de FPS (no celular quem mostra é o menu de toque). */
+const FPS = {
+  on: true, el: null, n: 0, t: 0,
+  load() {
+    try {
+      this.on = localStorage.getItem("sc_fps") !== "0";
+    } catch {
+    }
+  },
+  toggle() {
+    this.on = !this.on;
+    try {
+      localStorage.setItem("sc_fps", this.on ? "1" : "0");
+    } catch {
+    }
+    if (!this.on) this.hide();
+  },
+  hide() {
+    this.el?.remove();
+    this.el = null;
+    this.n = 0;
+    this.t = 0;
+  },
+  tick(now, label) {
+    if (!this.on || MB_TOUCH) return;
+    if (!this.el) {
+      this.el = el("div", "", "");
+      this.el.id = "fps";
+      this.el.textContent = "… FPS";
+      document.body.appendChild(this.el);
+    }
+    if (!this.t || now - this.t > 6e3) {
+      this.t = now;
+      this.n = 0;
+      return;
+    }
+    this.n++;
+    if (now - this.t < 500) return;
+    const f = Math.round(this.n * 1e3 / (now - this.t));
+    this.el.textContent = f + " FPS · " + label;
+    this.el.className = f >= 50 ? "ok" : f >= 28 ? "mid" : "bad";
+    this.n = 0;
+    this.t = now;
+  }
+};
+FPS.load();
 function detectLevel() {
   if (typeof matchMedia !== "undefined" && matchMedia("(max-width: 900px), (pointer: coarse)").matches) return "baixo";
+  if (weakGpu()) return "baixo";
   const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency ?? 4 : 4;
   return cores >= 8 ? "alto" : "medio";
 }
@@ -20602,9 +20663,16 @@ class Menus {
   }
   pause(on) {
     this.show();
-    this.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:36px">Pausa</h2><div class="menu" style="margin-top:14px"><button class="btn" data-a="r">Continuar</button><button class="btn ghost" data-a="s">Salvar agora</button><button class="btn ghost" data-a="g">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="q">Salvar e voltar ao menu</button></div><div class="keys">${[["WASD", "andar"], ["Shift", "correr"], ["E / clique", "agir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "câmera"], ["Q", "comer"], ["R", "girar construção"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div></div>`;
+    this.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:36px">Pausa</h2><div class="menu" style="margin-top:14px"><button class="btn" data-a="r">Continuar</button><button class="btn ghost" data-a="s">Salvar agora</button><button class="btn ghost" data-a="g">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="fps"></button><button class="btn ghost" data-a="q">Salvar e voltar ao menu</button></div><div class="keys">${[["WASD", "andar"], ["Shift", "correr"], ["E / clique", "agir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "câmera"], ["Q", "comer"], ["R", "girar construção"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div></div>`;
     this.root.querySelector('[data-a="r"]').addEventListener("click", on.resume);
     this.root.querySelector('[data-a="g"]')?.addEventListener("click", on.graphics);
+    const fb = this.root.querySelector('[data-a="fps"]'), ft = () => fb.textContent = "FPS na tela: " + (FPS.on ? "ligado" : "desligado");
+    if (MB_TOUCH) fb.remove();
+    ft();
+    fb.addEventListener("click", () => {
+      FPS.toggle();
+      ft();
+    });
     this.root.querySelector('[data-a="s"]').addEventListener("click", on.save);
     this.root.querySelector('[data-a="q"]').addEventListener("click", on.quit);
   }
@@ -20639,8 +20707,8 @@ class Gfx {
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.camera = new PerspectiveCamera(65, 1, 0.08, Q.viewDist + 60);
+    this.renderer.toneMappingExposure = Q.dry ? 1.3 : 1.08;
+    this.camera = new PerspectiveCamera(65, 1, 0.08, Q.viewDist + (Q.dry ? 12 : 60));
     this.fog = new Fog(12575733, Q.viewDist * 0.3, Q.viewDist);
     this.scene.fog = this.fog;
     this.sun.castShadow = Q.shadows;
@@ -20712,8 +20780,10 @@ class Sky {
     this.dome.frustumCulled = false;
     g.scene.add(this.dome);
     this.R = g.camera.far * 0.78;
-    const N = 16, P = 9;
-    this.clouds = new InstancedMesh(new IcosahedronGeometry(1, 2), new MeshLambertMaterial({ color: 16777215, fog: false, emissive: 2765888 }), N * P);
+    const N = g.Q.dry ? 0 : 16, P = 9;
+    this.clouds = new InstancedMesh(new IcosahedronGeometry(1, 2), new MeshLambertMaterial({ color: 16777215, fog: false, emissive: 2765888 }), Math.max(1, N * P));
+    this.clouds.count = N * P;
+    this.clouds.visible = N > 0;
     this.clouds.frustumCulled = false;
     this.clouds.castShadow = false;
     for (let i = 0; i < N; i++) {
@@ -20756,12 +20826,13 @@ class Sky {
     this.g.sun.target.position.copy(center);
     this.g.sun.intensity = up ? 0.5 + 2.4 * day : 0.7;
     this.g.sun.color.set(up ? 16773590 : 10335487).lerp(this.cDusk, up ? dusk * 0.55 : 0);
-    this.g.hemi.intensity = 0.75 + 1 * day;
+    this.g.hemi.intensity = this.g.Q.dry ? 1.6 + 0.25 * day : 0.75 + 1 * day;
     this.g.hemi.color.set(13625087).lerp(this._hemiN ??= new Color(4214922), 1 - day);
     this.clouds.material.color.setRGB(0.25 + 0.75 * day, 0.27 + 0.73 * day, 0.35 + 0.65 * day).lerp(this.cDusk, dusk * 0.45);
     this.clouds.material.emissive.setRGB(0.12 * day + 0.02, 0.14 * day + 0.02, 0.18 * day + 0.04);
     const mm = this._mm ??= new Matrix4();
     const R = this.R;
+    if (!this.cloudData.length) return;
     this.cloudData.forEach((c, i) => {
       c.x += dt * 1.6;
       if (c.x > center.x + R) c.x -= 2 * R;
@@ -20856,12 +20927,12 @@ const fur = (col, col2, spots) => pixelTex("fur" + col + col2 + spots, (x, y) =>
 class Water {
   mesh;
   tex;
-  constructor(cfg) {
+  constructor(cfg, dry) {
     const S2 = cfg.half * 2 + 600;
     this.tex = water().clone();
     this.tex.needsUpdate = true;
     this.tex.repeat.set(S2 / 2, S2 / 2);
-    const m = new MeshPhongMaterial({ map: this.tex, color: 16777215, transparent: true, opacity: 0.78, shininess: 90, specular: 6982288, depthWrite: false, side: DoubleSide });
+    const m = dry ? new MeshLambertMaterial({ map: this.tex, color: 16777215, transparent: true, opacity: 0.82, depthWrite: false, side: DoubleSide }) : new MeshPhongMaterial({ map: this.tex, color: 16777215, transparent: true, opacity: 0.78, shininess: 90, specular: 6982288, depthWrite: false, side: DoubleSide });
     this.mesh = new Mesh(new PlaneGeometry(S2, S2).rotateX(-Math.PI / 2), m);
     this.mesh.position.y = cfg.water;
     this.mesh.receiveShadow = true;
@@ -20893,7 +20964,7 @@ function detailTexture(seed = 3) {
   t.anisotropy = 4;
   return t;
 }
-function buildTerrain(hf, gateAngles) {
+function buildTerrain(hf, gateAngles, dry) {
   const cfg = hf.cfg, SIZE = cfg.half * 2 + 60, SEG = 256;
   const g = new PlaneGeometry(SIZE, SIZE, SEG, SEG);
   g.rotateX(-Math.PI / 2);
@@ -20926,9 +20997,9 @@ function buildTerrain(hf, gateAngles) {
   }
   g.setAttribute("color", new BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const tex = detailTexture(cfg.seed);
-  tex.repeat.set(SIZE / 7, SIZE / 7);
-  const m = new MeshLambertMaterial({ vertexColors: true, map: tex });
+  const tex = dry ? null : detailTexture(cfg.seed);
+  tex?.repeat.set(SIZE / 7, SIZE / 7);
+  const m = dry ? new MeshLambertMaterial({ vertexColors: true, color: 13421772 }) : new MeshLambertMaterial({ vertexColors: true, map: tex });
   const mesh2 = new Mesh(g, m);
   mesh2.receiveShadow = true;
   return perfTileTerrain(mesh2);
@@ -21368,14 +21439,16 @@ class BlockVegetation {
   s = new Vector3();
   up = new Vector3(0, 1, 0);
   defineKinds() {
-    const P = this.hf.cfg.palette, fancy = this.Q.fancyLeaves;
+    const P = this.hf.cfg.palette, fancy = this.Q.fancyLeaves, dry = this.Q.dry;
     const lam = (map, o = {}) => new MeshLambertMaterial({ map, vertexColors: true, ...o });
+    const flat = (col) => new MeshLambertMaterial({ color: col, vertexColors: true });
     const leafMat = (col) => {
+      if (dry) return flat(col);
       const m = lam(leaves(col, fancy), fancy ? { alphaTest: 0.5, side: DoubleSide } : {});
       addWind(m, 0.018, 0);
       return m;
     };
-    const barkM = lam(bark(7229490)), barkL = lam(bark(10127984)), ringM = lam(barkRings(8022602)), araM = lam(bark(5914152));
+    const barkM = dry ? flat(7229490) : lam(bark(7229490)), barkL = dry ? flat(10127984) : lam(bark(10127984)), ringM = dry ? flat(8022602) : lam(barkRings(8022602)), araM = dry ? flat(5914152) : lam(bark(5914152));
     const leafT = leafMat(4164142), leafE = leafMat(3111466), leafP = leafMat(5216820), leafA = leafMat(3037738);
     const trunk = (w, h, fins = false) => {
       const parts = [boxUV(w, h, w, 0, h / 2, 0)];
@@ -21398,7 +21471,7 @@ class BlockVegetation {
       this.kinds.set("c_emergente" + v, { geo: voxMesh(crownEmergente(21 + v * 7), 1, [-0.5, 0, -0.5], fancy), mat: leafE, shadow: true });
       this.kinds.set("c_palmeira" + v, { geo: voxMesh(crownPalm(31 + v * 7), 0.8, [-0.5, 0, -0.5], fancy), mat: leafP, shadow: true });
       this.kinds.set("c_araucaria" + v, { geo: voxMesh(crownAraucaria(41 + v * 7), 1, [-0.5, 0, -0.5], fancy), mat: leafA, shadow: true });
-      this.kinds.set("rock" + v, { geo: voxMesh(rockVox(51 + v * 7), 0.5, [-0.5, 0, -0.5]), mat: lam(stone(P.rock)), shadow: true });
+      this.kinds.set("rock" + v, { geo: voxMesh(rockVox(51 + v * 7), 0.5, [-0.5, 0, -0.5]), mat: dry ? flat(P.rock) : lam(stone(P.rock)), shadow: true });
     }
     this.kinds.set("bush", { geo: voxMesh(bushVox(61), 0.55, [-0.5, 0, -0.5], fancy), mat: leafMat(3832362), shadow: true });
     const berries = [[-2, 3, 1], [1, 3, -2], [2, 2, 2], [-1, 4, -1], [0, 4, 1], [3, 1, 0], [-3, 2, -1]];
@@ -21456,6 +21529,7 @@ class BlockVegetation {
       im.castShadow = k.shadow && this.Q.shadows;
       im.receiveShadow = true;
       im.computeBoundingSphere();
+      im.matrixAutoUpdate = false;
       c.meshes.set(key, im);
       (k.ground ? c.ground : c.group).add(im);
     }
@@ -21473,12 +21547,12 @@ class BlockVegetation {
   addNode(n) {
     const c = this.chunkAt(n.x, n.z), r = makeRng(n.id * 13 + (n.deco ? 7 : 3)), slots = [];
     if (n.type === "tree") {
-      const st = n.style ?? "tropical", { trunk, crown } = this.treeMats(n), variant = n.id % 2;
+      const st = n.style ?? "tropical", { trunk, crown } = this.treeMats(n), variant = this.Q.dry ? 0 : n.id % 2;
       const k = 0.85 + r() * 0.25, tint = new Color(k * (0.92 + r() * 0.16), k, k * (0.85 + r() * 0.2));
       slots.push({ key: "t_" + st, i: this.put(c, "t_" + st, trunk) });
       slots.push({ key: "c_" + st + variant, i: this.put(c, "c_" + st + variant, crown, tint) });
     } else if (n.type === "rock") {
-      const k = "rock" + n.id % 2;
+      const k = "rock" + (this.Q.dry ? 0 : n.id % 2);
       slots.push({ key: k, i: this.put(c, k, this.rockMat(n), new Color().setScalar(0.9 + r() * 0.2)) });
     } else if (n.type === "bush") {
       this.q.setFromAxisAngle(this.up, n.ry);
@@ -34053,8 +34127,9 @@ class VilaGame {
       const esc2 = inp.pressed.has("Escape");
       inp.pressed.clear();
       if (esc2) inp.pressed.add("Escape");
-      inp.enabled = false;
     }
+    // o E acima pode ter fechado o baú neste mesmo quadro: só prende o jogador se ele continua aberto
+    inp.enabled = !this.open;
     if (!p.swimming) {
       const f = this.VW.floorY(p.x, p.z);
       if (f > p.y + 0.01 && f - p.y < 1.6) {
@@ -35633,7 +35708,7 @@ const MB_TOUCH = (() => {
 })();
 if (typeof window !== "undefined") window.SC_TOUCH = MB_TOUCH;
 const MB_KEY = "sc_touch_v1";
-const MB_DEF = { sens: 1, invertY: false, joySize: 1, opacity: 0.85, leftHanded: false, vibrate: true, autoRun: false, quality: "baixo", showFps: false };
+const MB_DEF = { sens: 1, invertY: false, joySize: 1, opacity: 0.85, leftHanded: false, vibrate: true, autoRun: false, quality: "baixo", showFps: true };
 const MB_LIM = { sens: [0.2, 3], joySize: [0.7, 1.5], opacity: [0.3, 1] };
 /* ação do botão -> tecla do PC (k), botão do mouse (mouse), alternar (latch) ou toque=alternar/segurar=momentâneo (tap) */
 const MB_ACT = {
@@ -36227,6 +36302,7 @@ if (MB_TOUCH) {
   const de = document.documentElement;
   de.classList.add("touch");
   for (const k in QUALITY) QUALITY[k].pixelRatio = Math.min(QUALITY[k].pixelRatio, 1.5);
+  QUALITY.baixo.pixelRatio = Math.min(dpr, 1) * 0.85;
   mbLoad();
   mbApply();
   const vp = document.querySelector('meta[name="viewport"]');
@@ -36362,7 +36438,7 @@ const MF_BTNS = [
 ];
 /* centro do botão medido do canto inferior direito (px, escala 1) e diâmetro */
 const MF_POS = { attack: [70, 70, 88], jump: [180, 50, 62], crouch: [248, 40, 48], interact: [170, 132, 58], aim: [76, 180, 58], run: [150, 208, 50] };
-const MF_SET_DEF = { sens: 1, invertY: false, joySize: 1, opacity: 0.85, leftHanded: false, vibrate: true, autoRun: false, quality: "baixo", showFps: false };
+const MF_SET_DEF = { sens: 1, invertY: false, joySize: 1, opacity: 0.85, leftHanded: false, vibrate: true, autoRun: false, quality: "baixo", showFps: true };
 function mfCss() {
   const S = "var(--touch-scale,1)", side = (lefty) => Object.entries(MF_POS).map(([k, [cx, cy, d]]) => {
     const h = lefty ? "left" : "right", o = lefty ? "right" : "left", sa = lefty ? "var(--sl)" : "var(--sr)";
@@ -36803,6 +36879,7 @@ class Game {
     this.onReload = onReload;
     this.Q = currentQuality();
     this.gfx = new Gfx(canvas2, this.Q);
+    document.documentElement.classList.toggle("dry", !!this.Q.dry);
     this.world = new World(init.map, { forestFill: this.Q.forestFill, fauna: this.Q.fauna });
     const w = this.world, hf = w.hf;
     this.player = new Player(init.look, w);
@@ -36811,17 +36888,17 @@ class Game {
     if (init.save) this.load(init.save);
     else this.freshStart();
     const s = this.gfx.scene;
-    s.add(buildTerrain(hf, w.villages.map((v) => v.layout.gateAngle)));
-    this.water = new Water(hf.cfg);
+    s.add(buildTerrain(hf, w.villages.map((v) => v.layout.gateAngle), this.Q.dry));
+    this.water = new Water(hf.cfg, this.Q.dry);
     s.add(this.water.mesh);
     this.sky = new Sky(this.gfx, hf.cfg);
     this.amb = new Ambience(hf, this.Q);
-    s.add(this.amb.group);
+    if (!this.Q.dry) s.add(this.amb.group);
     this.veg = new BlockVegetation(hf, w.nodes, w.deco, this.Q);
     s.add(this.veg.group);
     this.villages = new VillageView(w);
     s.add(this.villages.group);
-    this.fauna = new FaunaView(w, Math.min(65, this.Q.viewDist * 0.5));
+    this.fauna = new FaunaView(w, this.Q.dry ? 42 : Math.min(65, this.Q.viewDist * 0.5));
     s.add(this.fauna.group);
     const game2 = this, pl = this.player;
     this.fw = {
@@ -36917,6 +36994,10 @@ class Game {
     perfInit(this);
     animaisInit(this);
     mobileInit(this);
+    // cada luz pontual pesa em todos os pixels: no gráfico seco ficam só a tocha e a fogueira mais próxima
+    if (this.Q.dry) s.traverse((o) => {
+      if (o.isPointLight && o !== this.torch && o !== this.fireLight) o.visible = false;
+    });
     this.gfx.warmup();
     this.loop();
   }
@@ -37079,7 +37160,14 @@ class Game {
     this.input.unlock();
     [this.hud.root, this.panel.root, this.dialog.root, this.mapView.root].forEach((e) => e.remove());
     document.querySelector(".hurt")?.remove();
+    FPS.hide();
+    document.documentElement.classList.remove("dry");
     this.gfx.renderer.dispose();
+    // tela nova a cada partida: o antisserrilhado só muda criando outro contexto WebGL
+    this.gfx.renderer.forceContextLoss();
+    const cv = this.gfx.canvas.cloneNode(false);
+    this.gfx.canvas.replaceWith(cv);
+    canvas = cv;
   }
   tip(id, text) {
     if (this.tips.has(id)) return;
@@ -37543,6 +37631,7 @@ class Game {
     this.last = now;
     if (!this.paused) this.step(dt);
     this.gfx.render();
+    FPS.tick(now, this.Q.label);
     this.input.endFrame();
   };
   step(dt) {
@@ -37623,7 +37712,7 @@ class Game {
     }
     tickClock(dt);
     for (const n of w.npcs) {
-      const far = Math.hypot(n.x - p.x, n.z - p.z) > 90;
+      const far = Math.hypot(n.x - p.x, n.z - p.z) > (this.Q.dry ? 55 : 90);
       if (!far) {
         updateNpc(n, dt, hour, w);
         continue;
@@ -37651,13 +37740,14 @@ class Game {
       this.fog.reveal(p.x, p.z, 30);
       this.discover();
     }
+    const nearA = this.Q.dry ? 45 : 110;
     for (const a of w.animals) {
-      if (Math.abs(a.x - p.x) < 110 && Math.abs(a.z - p.z) < 110) {
+      if (Math.abs(a.x - p.x) < nearA && Math.abs(a.z - p.z) < nearA) {
         updateAnimal(a, dt, hour, this.fw);
         continue;
       }
       const acc = (this.farAnim.get(a) ?? 0) + dt;
-      if (acc < 0.5) {
+      if (acc < (nearA < 110 && Math.abs(a.x - p.x) < 75 && Math.abs(a.z - p.z) < 75 ? 0.1 : 0.5)) {
         this.farAnim.set(a, acc);
         continue;
       }
@@ -37698,7 +37788,7 @@ class Game {
     }
     windTime.value += dt;
     this.sky.update(this.t, dt, p.pos);
-    this.amb.update(dt, this.gfx.camera, p.x, p.y, p.z, hour, this.sky.daylight, this.sky.sunDir);
+    if (!this.Q.dry) this.amb.update(dt, this.gfx.camera, p.x, p.y, p.z, hour, this.sky.daylight, this.sky.sunDir);
     if (under) {
       this.gfx.fog.color.setRGB(0.08, 0.28, 0.3);
       this.gfx.fog.near = 1;
@@ -37762,7 +37852,7 @@ class Game {
     this.save();
   }
 }
-const canvas = document.getElementById("gl");
+let canvas = document.getElementById("gl");
 const menus = new Menus();
 let game = null;
 function savedLabel() {

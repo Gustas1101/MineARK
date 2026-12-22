@@ -45,6 +45,12 @@ Na construção: **R** gira a peça, **T** troca o ponto de encaixe, **G** troca
 
 O jogo reconhece tela de toque sozinho e mostra joystick à esquerda e botões à direita. A câmera gira arrastando o dedo e a pinça dá zoom. Botões de contexto aparecem na construção, na pesca e na montaria. Em *Pausa → Controles de toque* dá para ajustar sensibilidade, tamanho e transparência dos botões, modo canhoto, vibração e qualidade gráfica. Jogue com o celular deitado.
 
+## Gráficos e FPS
+
+Em *Gráficos*, no menu ou na pausa, há quatro níveis: Ultra, Alto, Médio e Baixo. O **Baixo** é para notebook fraco: cores lisas, sem sombras, sem capim, sem nuvens e com visão mais curta. Computadores com vídeo integrado já começam nele.
+
+O contador de FPS fica no alto da tela e pode ser desligado na pausa. Se o jogo travar, confira no Chrome se *Configurações → Sistema → Usar aceleração gráfica quando disponível* está ligado.
+
 ## Arquivos
 
 - `index.html`: página do jogo.

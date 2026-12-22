@@ -150,3 +150,10 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
 /* debaixo d'água */
 body.underwater::after{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(rgba(20,90,95,.25),rgba(5,40,50,.6));z-index:1}
+
+/* contador de FPS e gráfico seco */
+#fps{position:fixed;left:276px;top:14px;z-index:2;padding:5px 10px;border-radius:9px;background:rgba(12,22,17,.82);color:#eef3ea;font:700 14px monospace;pointer-events:none;white-space:nowrap}
+#fps.ok{color:#a5e36a}#fps.mid{color:#f0c65a}#fps.bad{color:#ff8a7a}
+@media (max-width:1180px){#fps{top:52px}}
+html.dry .card,html.dry .toast{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.dry .vign{display:none}

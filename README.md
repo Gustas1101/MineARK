@@ -6,7 +6,7 @@ Jogo de sobrevivência e civilização em 3D no navegador, em visual de blocos, 
 
 Abra o `index.html` por um servidor web. Abrir com dois cliques não funciona, porque o jogo é um módulo JavaScript. Duas formas de fazer isso:
 
-- **GitHub Pages:** no repositório, vá em *Settings → Pages* e escolha a branch `main` e a pasta `/ (root)`. O jogo fica em `https://gustas1101.github.io/MineARK/`.
+- **GitHub Pages:** no repositório, vá em *Settings → Pages* e escolha a branch `main` e a pasta `/ (root)`. O GitHub mostra o link do jogo nessa mesma tela depois de alguns minutos.
 - **No computador:** dentro da pasta, rode `python3 -m http.server 8000` e abra `http://localhost:8000`.
 
 ## O que tem no jogo

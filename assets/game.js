@@ -20533,7 +20533,7 @@ class Menus {
   main(hasSave, on) {
     this.show();
     this.root.innerHTML = `<div class="sbox card"><h1 class="title">SURVIVAL <em>CIVILIZATION</em></h1><p class="sub">Você chega sozinho a um mundo que já existia antes de você. Explore, sobreviva, encontre comunidades — ou funde a sua.</p>
-      <div class="menu">${hasSave ? `<button class="btn" data-a="cont">Continuar · ${esc(hasSave)}</button>` : ""}<button class="btn ${hasSave ? "ghost" : ""}" data-a="new">Novo jogo</button><button class="btn ghost" data-a="gfx">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" disabled title="Chega na Fase 7">Multijogador · em breve (Fase 7)</button></div>
+      <div class="menu">${hasSave ? `<button class="btn" data-a="cont">Continuar · ${esc(hasSave)}</button>` : ""}<button class="btn ${hasSave ? "ghost" : ""}" data-a="new">Novo jogo</button><button class="btn ghost" data-a="gfx">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="online">Jogar com amigos (online)</button></div>
       <div class="keys">${[["WASD", "andar"], ["Shift", "correr"], ["Espaço", "pular"], ["E / clique", "coletar, conversar, construir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "primeira/terceira pessoa"], ["Q", "comer"], ["Esc", "pausa"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div>
       <p class="note">Clique no jogo para travar o mouse e olhar em volta. Se o navegador não permitir, arraste para girar a câmera.</p></div>`;
     this.root.querySelector('[data-a="new"]').addEventListener("click", on.newGame);
@@ -24827,16 +24827,18 @@ class FogOfWar {
 }
 const KEY = "sc_mundo_v1";
 const Save = {
+  // convidado de uma sala salva em outra chave, para não apagar o próprio mundo
+  key: KEY,
   get() {
     try {
-      return JSON.parse(localStorage.getItem(KEY) || "null");
+      return JSON.parse(localStorage.getItem(this.key) || "null");
     } catch {
       return null;
     }
   },
   set(d) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(d));
+      localStorage.setItem(this.key, JSON.stringify(d));
       return true;
     } catch {
       return false;
@@ -24844,7 +24846,7 @@ const Save = {
   },
   clear() {
     try {
-      localStorage.removeItem(KEY);
+      localStorage.removeItem(this.key);
     } catch {
     }
   }
@@ -37855,6 +37857,582 @@ class Game {
 let canvas = document.getElementById("gl");
 const menus = new Menus();
 let game = null;
+/* ==== [online] ==== */
+/* Salas online. O dono do mundo é o anfitrião: o PC dele manda no horário e repassa os jogadores.
+ * O servidor (pasta servidor/) só entrega mensagens. Convidado fala só com o anfitrião.
+ * Etapa 1: ver os outros, chat e mesmo horário. Bichos, árvores, baús e construções ainda são de cada um.
+ * Mensagens (campo k): oi (convidado se apresenta), mundo (anfitrião responde), quem (anfitrião voltou e
+ * pede os "oi"), look (alguém entrou), p (estado de um convidado), e (estado de todos + horário), c (chat). */
+const NET_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const NET_URL = NET_LOCAL && new URLSearchParams(location.search).get("servidor") || "wss://mineark-salas.gustas-francisco161.workers.dev";
+const NET_OK = NET_LOCAL || /\.github\.io$/.test(location.hostname);
+const NET_SITE = "https://gustas1101.github.io/MineARK/";
+const NET_BICHOS = ["ONCA", "ANTA", "ARARA", "BOTO", "TATU", "SAGUI", "JACARE", "TUCANO", "PACA", "QUATI", "HARPIA", "CUTIA"];
+const NET_ANIMS = ["idle", "walk", "run", "jump", "swim", "work", "build", "talk", "crouch"];
+const NET_ERROS = {
+  sala_fechada: "Essa sala está fechada. O dono do mundo precisa abrir primeiro.",
+  sala_cheia: "A sala está cheia (máximo de 4 jogadores).",
+  sem_conexao: "Não deu para conectar. Confira a internet e tente de novo.",
+  sem_resposta: "O dono da sala não respondeu. Peça para ele deixar o jogo aberto na tela.",
+  dono_saiu: "O dono do mundo saiu e a sala fechou. Seu personagem ficou salvo para quando ela abrir de novo.",
+  outra_aba: "Essa sala foi aberta em outra aba ou computador."
+};
+const NET = {
+  papel: null, codigo: "", ws: null, vivo: false, eu: null, outros: /* @__PURE__ */ new Map(), perfil: null,
+  chave: "", tent: 0, tRec: 0, tEsp: 0, hora: null, ult: "", ultT: 0, golpes: 0, abrirAoIniciar: false, linhas: [], box: null,
+  get jogo() {
+    return game && !game.stopped ? game : null;
+  },
+  /* --- sala --- */
+  abrir(g) {
+    if (this.papel) return;
+    g.sala ??= this.novaSala();
+    g.save();
+    this.papel = "anfitriao";
+    this.codigo = g.sala.codigo;
+    this.chave = g.sala.chave;
+    this.perfil = { nome: g.player.name, look: g.player.look };
+    this.tent = 0;
+    this.liga();
+    this.pinta();
+  },
+  novaSala() {
+    const A = "23456789ABCDEFGHJKMNPQRSTUVWXYZ", r = crypto.getRandomValues(new Uint8Array(21));
+    return { codigo: NET_BICHOS[r[0] % NET_BICHOS.length] + "-" + [...r.slice(1, 5)].map((b) => A[b % A.length]).join(""), chave: [...r.slice(5)].map((b) => b.toString(16).padStart(2, "0")).join("") };
+  },
+  entrar(codigo, perfil) {
+    this.papel = "convidado";
+    this.codigo = codigo;
+    this.perfil = perfil;
+    this.tent = 0;
+    menus.loading("Entrando na sala " + codigo);
+    menus.root.querySelector(".note").textContent = "Falando com o dono do mundo…";
+    this.liga();
+  },
+  liga() {
+    clearTimeout(this.tRec);
+    const q = new URLSearchParams({ papel: this.papel, nome: this.perfil.nome });
+    if (this.papel === "anfitriao") q.set("chave", this.chave);
+    let ws;
+    try {
+      ws = new WebSocket(`${NET_URL}/sala/${encodeURIComponent(this.codigo)}?${q}`);
+    } catch {
+      return this.caiu("sem_conexao");
+    }
+    this.ws = ws;
+    let motivo = "sem_conexao";
+    clearTimeout(this.tEsp);
+    this.tEsp = setTimeout(() => ws === this.ws && !this.vivo && (motivo = "sem_resposta", ws.close(), this.ws === ws && this.caiu(motivo)), 12e3);
+    ws.onmessage = (e) => {
+      if (ws !== this.ws) return;
+      let m;
+      try {
+        m = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (m.t === "erro") motivo = m.motivo;
+      else if (m.t === "fechou") motivo = "dono_saiu";
+      else this.chega(m);
+    };
+    ws.onclose = (e) => {
+      if (ws === this.ws) this.caiu(e.code === 4001 ? "outra_aba" : motivo);
+    };
+  },
+  caiu(motivo) {
+    const estava = this.vivo;
+    clearTimeout(this.tEsp);
+    this.ws = null;
+    this.vivo = false;
+    this.limpa();
+    const g = this.jogo;
+    if (motivo === "codigo_em_uso" && this.papel === "anfitriao" && g) {
+      g.sala = this.novaSala();
+      this.codigo = g.sala.codigo;
+      this.chave = g.sala.chave;
+      g.save();
+      return this.liga();
+    }
+    // quem já estava jogando tenta voltar sozinho por cerca de um minuto
+    if ((estava || this.tent) && motivo !== "outra_aba" && motivo !== "sala_cheia" && this.tent < 9) {
+      if (!this.tent) this.diz(this.papel === "convidado" && motivo === "dono_saiu" ? "O dono do mundo saiu. Esperando ele voltar…" : "Conexão caiu. Tentando voltar…", "s");
+      this.tent++;
+      this.tRec = setTimeout(() => this.liga(), Math.min(8e3, 700 * 2 ** (this.tent - 1)));
+      this.pinta();
+      return;
+    }
+    const txt = NET_ERROS[motivo] ?? "Não deu para entrar na sala.", era = this.papel;
+    if (era === "anfitriao") {
+      this.sair();
+      this.jogo?.hud.toast("Sala fechada: " + txt + " Seu mundo continua normal.", "b");
+      return;
+    }
+    if (g) {
+      g.save();
+      g.stop();
+      document.exitPointerLock?.();
+    }
+    const cod = this.codigo;
+    mainMenu();
+    telaOnline(txt, cod);
+  },
+  sair() {
+    clearTimeout(this.tRec);
+    clearTimeout(this.tEsp);
+    const ws = this.ws;
+    this.ws = null;
+    this.papel = null;
+    this.vivo = false;
+    this.codigo = "";
+    this.tent = 0;
+    this.hora = null;
+    this.linhas.length = 0;
+    this.limpa();
+    this.box?.remove();
+    this.box = null;
+    Save.key = KEY;
+    ws?.close();
+  },
+  limpa() {
+    for (const o of this.outros.values()) o.ch?.root.removeFromParent();
+    this.outros.clear();
+  },
+  manda(d, para) {
+    if (this.ws?.readyState !== 1) return;
+    this.ws.send(JSON.stringify(para ? { para, d } : { d }));
+  },
+  /* --- mensagens --- */
+  chega(m) {
+    const dono = this.papel === "anfitriao";
+    if (m.t === "bemvindo") {
+      this.eu = m.eu.id;
+      if (dono) {
+        this.vivo = true;
+        clearTimeout(this.tEsp);
+        this.diz(this.tent ? "Sala de volta." : "Sala aberta! Passe o código " + this.codigo + " para os amigos.", "s");
+        this.tent = 0;
+        this.manda({ k: "quem" });
+      } else this.manda({ k: "oi", look: this.perfil.look });
+      this.ult = "";
+      this.pinta();
+      return;
+    }
+    if (m.t === "saiu") {
+      const o = this.outros.get(m.id);
+      if (o) {
+        o.ch?.root.removeFromParent();
+        this.outros.delete(m.id);
+        this.diz(o.nome + " saiu.", "s");
+      }
+      this.pinta();
+      return;
+    }
+    if (m.t === "entrou") {
+      if (dono) this.nomes.set(m.jogador.id, m.jogador.nome);
+      return;
+    }
+    if (m.t !== "msg" || !m.d || typeof m.d !== "object") return;
+    const d = m.d;
+    if (dono) this.doConvidado(m.de, d);
+    else if (m.de === "anfitriao") this.doDono(d);
+  },
+  nomes: /* @__PURE__ */ new Map(),
+  doConvidado(id, d) {
+    const g = this.jogo;
+    if (d.k === "oi" && g) {
+      const nome = this.nomes.get(id) ?? (typeof d.nome === "string" ? d.nome.slice(0, 20) : "Viajante"), look = netLook(d.look), p = g.player;
+      this.poe(id, nome, look);
+      this.manda({ k: "look", id, nome, look });
+      this.manda({ k: "mundo", map: g.world.cfg.id, t: g.t, day: g.day, x: p.x, z: p.z, j: [["anfitriao", p.name, p.look], ...[...this.outros].filter(([i]) => i !== id).map(([i, o]) => [i, o.nome, o.look])] }, id);
+      this.ult = "";
+    } else if (d.k === "p") {
+      const o = this.outros.get(id), s = netEstado(d.s);
+      if (o && s) {
+        this.estado(o, s);
+        if (document.hidden) this.pulso();
+      }
+    } else if (d.k === "c") {
+      const o = this.outros.get(id), txt = netTexto(d.x);
+      if (!o || !txt) return;
+      this.manda({ k: "c", id, x: txt });
+      this.diz(txt, "", o.nome);
+    }
+  },
+  doDono(d) {
+    if (d.k === "mundo") {
+      const map = MAPS.find((m) => m.id === d.map);
+      if (!map) return this.ws?.close();
+      this.hora = { t: +d.t || 0, day: d.day | 0 || 1, em: performance.now() };
+      this.perto = { x: +d.x || 0, z: +d.z || 0 };
+      const volta = this.vivo || this.tent > 0;
+      this.vivo = true;
+      this.tent = 0;
+      clearTimeout(this.tEsp);
+      for (const [id, nome, look] of d.j ?? []) this.poe(id, nome, netLook(look), true);
+      if (!this.jogo) {
+        Save.key = "sc_visita_" + this.codigo;
+        const s = Save.get(), { nome, look } = this.perfil;
+        const salvo = s && s.v === 1 && s.map === map.id ? s : void 0;
+        start(() => {
+          if (this.papel === "convidado") game = new Game(canvas, menus, { map, name: nome, look, save: salvo }, mainMenu, cont);
+        });
+        this.diz("Você entrou no mundo de " + (this.outros.get("anfitriao")?.nome ?? "um amigo") + (MB_TOUCH ? "." : ". Enter abre o chat."), "s");
+      } else if (volta) this.diz("De volta à sala.", "s");
+      this.ult = "";
+      this.pinta();
+    } else if (d.k === "quem") this.manda({ k: "oi", nome: this.perfil.nome, look: this.perfil.look });
+    else if (d.k === "look" && d.id !== this.eu) this.poe(d.id, d.nome, netLook(d.look));
+    else if (d.k === "c" && d.id !== this.eu) this.diz(netTexto(d.x), "", this.outros.get(d.id)?.nome ?? "?");
+    else if (d.k === "e") {
+      this.hora = { t: +d.t || 0, day: d.day | 0 || 1, em: performance.now() };
+      for (const id in d.j ?? {}) {
+        const o = id !== this.eu && this.outros.get(id), s = o && netEstado(d.j[id]);
+        if (s) this.estado(o, s);
+      }
+    }
+  },
+  poe(id, nome, look, quieto) {
+    nome = String(nome ?? "Viajante").slice(0, 24);
+    const velho = this.outros.get(id);
+    velho?.ch?.root.removeFromParent();
+    this.outros.set(id, { nome, look, buf: velho?.buf ?? [], ch: null, golpes: null, html: "" });
+    if (!velho && !quieto) this.diz(nome + " entrou.", "s");
+    this.pinta();
+  },
+  /* --- estado: [x, y, z, rosto, anim, velocidade, item, marcas (1 agachado, 2 caído), golpes] --- */
+  meu(g) {
+    const p = g.player, c = p.char, r = (v, k = 100) => Math.round(v * k) / k;
+    const parado = g.paused || g.dead;
+    return [r(p.x), r(p.y), r(p.z), r(p.face), parado ? 0 : Math.max(0, NET_ANIMS.indexOf(c.netAnim)), r(c.netVel ?? 1, 10), p.heldItem, (c.crouching ? 1 : 0) | (g.dead ? 2 : 0), this.golpes % 1e3];
+  },
+  estado(o, s) {
+    o.buf.push({ em: performance.now(), s });
+    if (o.buf.length > 30) o.buf.shift();
+  },
+  pulso() {
+    const g = this.jogo;
+    if (!g || !this.vivo) return;
+    const agora = performance.now();
+    if (this.papel === "convidado") {
+      const s = this.meu(g), k = JSON.stringify(s);
+      if (k === this.ult && agora - this.ultT < 1e3) return;
+      this.ult = k;
+      this.ultT = agora;
+      this.manda({ k: "p", s });
+    } else {
+      if (!this.outros.size) return;
+      const j = { anfitriao: this.meu(g) };
+      for (const [id, o] of this.outros) if (o.buf.length) j[id] = o.buf[o.buf.length - 1].s;
+      const k = JSON.stringify(j);
+      if (k === this.ult && agora - this.ultT < 1e3) return;
+      this.ult = k;
+      this.ultT = agora;
+      this.manda({ k: "e", t: Math.round(g.t * 1e6) / 1e6, day: g.day, j });
+    }
+  },
+  /** Desenha os outros um pouquinho no passado (150 ms), para o movimento sair liso entre duas mensagens. */
+  anima(g, dt) {
+    const rt = performance.now() - 150, p = g.player;
+    for (const o of this.outros.values()) {
+      const b = o.buf;
+      if (!b.length) continue;
+      while (b.length > 2 && b[1].em <= rt) b.shift();
+      const A = b[0], B = b[1] ?? A, k = B === A ? 1 : clamp((rt - A.em) / Math.max(1, B.em - A.em), 0, 1);
+      const salto = Math.hypot(B.s[0] - A.s[0], B.s[2] - A.s[2]) > 8, u = salto ? 1 : k, s = k >= 1 ? B.s : A.s;
+      const x = A.s[0] + (B.s[0] - A.s[0]) * u, y = A.s[1] + (B.s[1] - A.s[1]) * u, z = A.s[2] + (B.s[2] - A.s[2]) * u;
+      if (!o.ch) {
+        o.ch = new Character({ ...o.look });
+        o.item = void 0;
+        g.gfx.scene.add(o.ch.root);
+      } else if (o.ch.root.parent !== g.gfx.scene) g.gfx.scene.add(o.ch.root);
+      const c = o.ch, r = c.root, d = Math.hypot(x - p.x, z - p.z);
+      o.x = x, o.y = y, o.z = z, o.d = d;
+      r.visible = d < g.Q.viewDist;
+      if (!r.visible) continue;
+      r.position.set(x, y, z);
+      r.rotation.y = lerpAngle(A.s[3], B.s[3], u);
+      r.rotation.x = s[7] & 2 ? -Math.PI / 2 : 0;
+      if (o.item !== s[6]) {
+        o.item = s[6];
+        c.setHeld(NET_MAO.has(s[6]) ? s[6] : null);
+        // luz de verdade só na sua tocha: cada luz a mais pesa na tela inteira
+        c.root.traverse((q) => {
+          if (q.isLight) q.visible = false;
+        });
+      }
+      c.crouching = !!(s[7] & 1);
+      if (o.golpes !== null && o.golpes !== s[8] && typeof c.swing === "function") c.swing({ dur: 0.42, side: "r", power: 1 });
+      o.golpes = s[8];
+      c.update(dt, NET_ANIMS[s[4]] ?? "idle", s[5]);
+    }
+  },
+  etiquetas(lista) {
+    if (!this.outros.size) return lista;
+    const out = lista.slice();
+    for (const o of this.outros.values()) if (o.ch) {
+      const html = `<b style="color:#9be7ff">${esc(o.nome)}</b>` + (o.d > 25 ? ` · ${Math.round(o.d / 5) * 5} m` : "");
+      out.push({ x: o.x, y: o.y + 2.25, z: o.z, html });
+    }
+    return out;
+  },
+  /** Convidado segue o relógio do dono. */
+  relogio(g, dt) {
+    const h = this.hora;
+    if (!h) return;
+    const alvo = Math.min(0.9995, h.t + Math.min(1.2, (performance.now() - h.em) / 1e3) / DAY_LEN);
+    if (h.day > g.day) {
+      g.newDay();
+      g.day = h.day;
+      g.t = alvo;
+    } else if (h.day < g.day) g.day = h.day;
+    if (Math.abs(g.t - alvo) > 2e-3) g.t = alvo;
+    if (g.t + dt / DAY_LEN >= 1) g.t = 1 - dt / DAY_LEN - 1e-6;
+  },
+  /* --- caixinha da sala e chat --- */
+  pinta() {
+    if (!this.papel) return;
+    if (!this.box) {
+      const b = this.box = el("div", "", `<div class="nt"><b></b><button type="button" aria-label="Abrir o chat">Chat</button></div><div class="nl"></div><form><input maxlength="160" autocomplete="off" placeholder="Mensagem · Enter envia" aria-label="Mensagem do chat"></form>`);
+      b.id = "net";
+      document.body.appendChild(b);
+      b.querySelector("button").addEventListener("click", () => b.classList.contains("on") ? this.fechaChat() : this.abreChat());
+      b.querySelector("form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const i = b.querySelector("input"), x = netTexto(i.value);
+        i.value = "";
+        if (x && this.vivo) {
+          this.manda(this.papel === "anfitriao" ? { k: "c", id: "anfitriao", x } : { k: "c", x });
+          this.diz(x, "", this.perfil.nome);
+        }
+        this.fechaChat(true);
+      });
+      b.querySelector("input").addEventListener("keydown", (e) => {
+        e.stopPropagation();
+        if (e.key === "Escape") this.fechaChat();
+      });
+    }
+    this.box.querySelector("b").textContent = `Sala ${this.codigo} · ` + (this.vivo ? `${this.outros.size + 1}/4` : "conectando…");
+    this.box.style.display = this.jogo || this.papel === "anfitriao" ? "" : "none";
+  },
+  diz(txt, cls = "", quem) {
+    if (!txt) return;
+    this.linhas.push({ txt, cls, quem, em: performance.now() });
+    if (this.linhas.length > 30) this.linhas.shift();
+    this.pintaLinhas();
+  },
+  pintaLinhas() {
+    if (!this.box) this.pinta();
+    const L = this.box?.querySelector(".nl");
+    if (!L) return;
+    const aberto = this.box.classList.contains("on"), agora = performance.now();
+    L.replaceChildren(...this.linhas.filter((l) => aberto || agora - l.em < 12e3).slice(aberto ? -12 : -5).map((l) => {
+      const d = document.createElement("div");
+      if (l.cls) d.className = l.cls;
+      if (l.quem) d.appendChild(Object.assign(document.createElement("b"), { textContent: l.quem + ": " }));
+      d.append(l.txt);
+      return d;
+    }));
+    L.scrollTop = 1e6;
+  },
+  abreChat() {
+    const g = this.jogo;
+    if (!this.box || !g || g.paused || g.dead || g.uiOpen) return;
+    g.unlockForUI();
+    g.input.keys.clear();
+    this.box.classList.add("on");
+    this.pintaLinhas();
+    this.box.querySelector("input").focus();
+  },
+  fechaChat(trava) {
+    this.box.classList.remove("on");
+    this.box.querySelector("input").blur();
+    this.pintaLinhas();
+    if (trava && !MB_TOUCH) this.jogo?.input.lock();
+  }
+};
+const NET_MAO = /* @__PURE__ */ new Set(["machado", "picareta", "tocha", "lanca", "porrete", "faca", "arco", "zarabatana", "vara"]);
+const netTexto = (x) => typeof x === "string" ? x.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 160) : "";
+function netEstado(s) {
+  if (!Array.isArray(s) || s.length !== 9) return null;
+  for (const i of [0, 1, 2, 3, 4, 5, 7, 8]) if (!Number.isFinite(s[i]) || Math.abs(s[i]) > 1e4) return null;
+  return [s[0], s[1], s[2], s[3], s[4] | 0, clamp(s[5], 0, 3), typeof s[6] === "string" ? s[6].slice(0, 30) : null, s[7] | 0, s[8] | 0];
+}
+/** Só passa adiante um visual que o jogo conhece. */
+function netLook(l) {
+  l = l && typeof l === "object" ? l : {};
+  const cor = (k, p) => Number.isInteger(l[k]) && l[k] >= 0 && l[k] <= 16777215 ? l[k] : p, um = (k, L) => L.some(([v]) => v === l[k]) ? l[k] : L[0][0];
+  return {
+    skin: cor("skin", CV2_SKINS[2]), hair: cor("hair", HAIRS$1[0]), shirt: cor("shirt", SHIRTS[0]), pants: cor("pants", 4864810), accent: cor("accent", 13215054), eyes: cor("eyes", CV2_EYES[0]),
+    hairStyle: um("hairStyle", CV2_STYLES), outfit: um("outfit", CV2_OUTFITS), paint: um("paint", CV2_PAINTS),
+    accs: Array.isArray(l.accs) ? CV2_ACCS.map(([v]) => v).filter((v) => l.accs.includes(v)) : []
+  };
+}
+if (NET_LOCAL) window.__net = NET;
+setInterval(() => NET.pulso(), 100);
+setInterval(() => NET.box && !NET.box.classList.contains("on") && NET.pintaLinhas(), 2e3);
+addEventListener("keydown", (e) => {
+  if (e.code !== "Enter" && e.code !== "NumpadEnter" || e.repeat || !NET.papel || e.target?.tagName === "INPUT") return;
+  if (e.target?.tagName === "BUTTON" && e.target.closest(".screen")) return;
+  e.preventDefault();
+  NET.abreChat();
+});
+{
+  const G = Game.prototype, C = Character.prototype;
+  const up = C.update, sw = C.swing, st = G.step, ser = G.serialize, ld = G.load, fs = G.freshStart, sl = G.sleep, stop = G.stop;
+  C.update = function(dt, anim, speed = 1) {
+    this.netAnim = anim;
+    this.netVel = speed;
+    return up.call(this, dt, anim, speed);
+  };
+  C.swing = function(o) {
+    if (NET.papel && this === NET.jogo?.player.char) NET.golpes++;
+    return sw.call(this, o);
+  };
+  G.step = function(dt) {
+    if (NET.abrirAoIniciar) {
+      NET.abrirAoIniciar = false;
+      NET.abrir(this);
+    }
+    if (NET.papel === "convidado") NET.relogio(this, dt);
+    st.call(this, dt);
+    if (NET.papel) {
+      NET.anima(this, dt);
+      if (!this.netPronto) {
+        this.netPronto = true;
+        queueMicrotask(() => NET.pinta());
+      }
+    }
+  };
+  G.serialize = function() {
+    const d = ser.call(this);
+    if (this.sala) d.sala = this.sala;
+    return d;
+  };
+  G.load = function(d) {
+    ld.call(this, d);
+    if (NET.papel !== "convidado" && typeof d.sala?.codigo === "string" && typeof d.sala.chave === "string") this.sala = d.sala;
+  };
+  /* convidado nasce do lado do dono do mundo */
+  G.freshStart = function() {
+    fs.call(this);
+    const o = NET.papel === "convidado" && NET.perto, w = this.world, p = this.player;
+    if (!o) return;
+    for (let r = 2; r < 40; r += 1) for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + r, x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
+      if (w.hf.H(x, z) < w.cfg.water + 0.3 || w.spatial.blocked(x, z, 0.8)) continue;
+      p.x = x;
+      p.z = z;
+      p.y = w.hf.H(x, z);
+      p.face = Math.atan2(o.x - x, o.z - z);
+      this.fog.reveal(x, z, 32);
+      return;
+    }
+  };
+  G.sleep = function() {
+    if (NET.papel === "convidado") {
+      this.hud.toast("Só o dono do mundo pode dormir para passar a noite", "b");
+      return;
+    }
+    return sl.call(this);
+  };
+  G.stop = function() {
+    for (const o of NET.outros.values()) {
+      o.ch?.root.removeFromParent();
+      o.ch = null;
+    }
+    return stop.call(this);
+  };
+  const lab = perfNpcLabelItems;
+  perfNpcLabelItems = function(g) {
+    return NET.etiquetas(lab(g));
+  };
+  /* menus */
+  const main = Menus.prototype.main, pause = Menus.prototype.pause;
+  Menus.prototype.main = function(...a) {
+    const r = main.apply(this, a), b = this.root.querySelector('[data-a="online"]');
+    b?.addEventListener("click", () => telaOnline());
+    return r;
+  };
+  Menus.prototype.pause = function(on, ...a) {
+    const r = pause.call(this, on, ...a), s = this.root.querySelector('[data-a="s"]');
+    if (NET.papel) {
+      s.insertAdjacentHTML("beforebegin", `<button class="btn ghost" data-a="convite">Copiar convite da sala ${esc(NET.codigo)}</button>` + (NET.papel === "anfitriao" ? `<button class="btn ghost" data-a="fecha">Fechar a sala</button>` : ""));
+      const c = this.root.querySelector('[data-a="convite"]');
+      c.addEventListener("click", () => {
+        const link = (NET_LOCAL ? location.origin + location.pathname : NET_SITE) + "#sala-" + NET.codigo;
+        const ok = navigator.clipboard?.writeText(link);
+        (ok ?? Promise.reject()).then(() => c.textContent = "Convite copiado! É só colar para os amigos", () => c.textContent = "Código: " + NET.codigo);
+      });
+      this.root.querySelector('[data-a="fecha"]')?.addEventListener("click", () => {
+        NET.sair();
+        this.pause(on, ...a);
+      });
+    } else if (NET_OK) {
+      s.insertAdjacentHTML("beforebegin", `<button class="btn ghost" data-a="abre">Abrir sala para os amigos</button>`);
+      this.root.querySelector('[data-a="abre"]').addEventListener("click", () => {
+        NET.abrir(game);
+        this.pause(on, ...a);
+      });
+    }
+    return r;
+  };
+}
+/** Tela "Jogar com amigos". */
+function telaOnline(aviso = "", codigo = "") {
+  const M = menus, s = Save.get(), meu = s && s.v === 1;
+  M.show();
+  if (!NET_OK) {
+    M.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:34px">Jogar com amigos</h2><p class="note">O modo online funciona pela página do jogo no GitHub:</p><p><a href="${NET_SITE}" target="_blank" rel="noopener" style="color:var(--gold2)">${NET_SITE}</a></p><div class="menu"><button class="btn ghost" data-a="back">Voltar</button></div></div>`;
+    M.root.querySelector('[data-a="back"]').addEventListener("click", mainMenu);
+    return;
+  }
+  M.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:34px">Jogar com amigos</h2>
+    <p class="note net-av" role="status" style="color:#ffb2a8"></p>
+    <form class="net-in"><label for="ncod">Entrar na sala de um amigo</label><div><input id="ncod" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ONCA-7K3P"><button class="btn">Entrar</button></div></form>
+    <label class="net-lb">Ou chamar os amigos para o seu mundo</label>
+    <div class="menu" style="margin-top:6px"><button class="btn ghost" data-a="abrir">${meu ? "Abrir meu mundo · " + esc(savedLabel()) : "Criar um mundo novo e abrir a sala"}</button><button class="btn ghost" data-a="back">Voltar</button></div>
+    <p class="note">Até 4 jogadores. O mundo fica no computador de quem abre a sala, então ele precisa ficar com o jogo aberto na tela. <b>Por enquanto</b> vocês se veem, conversam e têm o mesmo horário. Árvores, bichos, baús e construções ainda são separados para cada um.</p></div>`;
+  const av = M.root.querySelector(".net-av"), inp = M.root.querySelector("#ncod");
+  av.textContent = aviso;
+  inp.value = codigo;
+  M.root.querySelector('[data-a="back"]').addEventListener("click", mainMenu);
+  M.root.querySelector('[data-a="abrir"]').addEventListener("click", () => {
+    if (meu) {
+      NET.abrirAoIniciar = true;
+      cont();
+    } else M.selectMap((map) => M.createCharacter(map, (ng) => {
+      NET.abrirAoIniciar = true;
+      start(() => game = new Game(canvas, menus, ng, mainMenu, cont));
+    }, () => telaOnline()), () => telaOnline());
+  });
+  M.root.querySelector("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    let c = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (c.length < 7) {
+      av.textContent = "Confira o código. Ele é parecido com ONCA-7K3P.";
+      return;
+    }
+    c = c.slice(0, -4) + "-" + c.slice(-4);
+    let v = null;
+    try {
+      v = JSON.parse(localStorage.getItem("sc_visita_" + c) || "null");
+    } catch {
+    }
+    const eu = v?.look ? v : meu ? s : null;
+    if (eu) return NET.entrar(c, { nome: eu.name, look: eu.look });
+    M.createCharacter({ ...MAPS[0], name: "Sala " + c }, (ng) => NET.entrar(c, { nome: ng.name, look: ng.look }), () => telaOnline("", c));
+    const n = M.root.querySelector(".note");
+    if (n) n.textContent = `Sala ${c} · você vai nascer perto do dono do mundo.`;
+  });
+}
+/* convite: .../MineARK/#sala-ONCA-7K3P */
+function netConvite() {
+  const m = location.hash.match(/^#sala-([A-Z0-9-]{4,16})$/i);
+  if (!m) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  telaOnline("", m[1].toUpperCase());
+}
+addEventListener("hashchange", () => !NET.jogo && netConvite());
 function savedLabel() {
   const s = Save.get();
   return s && s.v === 1 ? `${s.name} · ${mapById(s.map).name} · dia ${s.day}` : null;
@@ -37868,6 +38446,8 @@ function cont() {
   start(() => game = new Game(canvas, menus, { map: mapById(s.map), name: s.name, look: s.look, save: s }, mainMenu, cont));
 }
 function mainMenu() {
+  NET.sair();
+  NET.abrirAoIniciar = false;
   perfPrecompute(mapById(Save.get()?.map ?? MAPS[0].id));
   menus.main(savedLabel(), {
     cont,
@@ -37891,6 +38471,7 @@ const boot = (d) => {
   const s = d;
   if (s && s.v === 1) start(() => game = new Game(canvas, menus, { map: mapById(s.map), name: s.name, look: s.look, save: s }, mainMenu));
   else mainMenu();
+  netConvite();
 };
 if (hot?.ready) hot.ready(boot);
 else boot(hot?.data ?? null);

@@ -45,6 +45,12 @@ Na construção: **R** gira a peça, **T** troca o ponto de encaixe, **G** troca
 
 O jogo reconhece tela de toque sozinho e mostra joystick à esquerda e botões à direita. A câmera gira arrastando o dedo e a pinça dá zoom. Botões de contexto aparecem na construção, na pesca e na montaria. Em *Pausa → Controles de toque* dá para ajustar sensibilidade, tamanho e transparência dos botões, modo canhoto, vibração e qualidade gráfica. Jogue com o celular deitado.
 
+## Jogar com amigos
+
+Em *Jogar com amigos*, no menu, uma pessoa abre a sala e passa o código (parecido com `ONCA-7K3P`) ou o link do convite, que fica na pausa. Até 4 jogadores. O mundo fica no computador de quem abriu, que precisa deixar o jogo aberto na tela. **Enter** abre o chat.
+
+Primeira etapa pronta: ver os outros jogadores, chat e mesmo horário. Árvores, bichos, baús e construções ainda são separados para cada um.
+
 ## Gráficos e FPS
 
 Em *Gráficos*, no menu ou na pausa, há quatro níveis: Ultra, Alto, Médio e Baixo. O **Baixo** é para notebook fraco: cores lisas, sem sombras, sem capim, sem nuvens e com visão mais curta. Computadores com vídeo integrado já começam nele.
@@ -56,4 +62,4 @@ O contador de FPS fica no alto da tela e pode ser desligado na pausa. Se o jogo 
 - `index.html`: página do jogo.
 - `assets/game.js`: o jogo inteiro, com o three.js incluído no começo do arquivo e o código do jogo depois.
 - `assets/game.css`: estilos da interface.
-- `servidor/`: servidor das salas online (Cloudflare Workers). Só repassa mensagens entre o anfitrião e os convidados. O jogo ainda não usa: o modo online está em construção.
+- `servidor/`: servidor das salas online (Cloudflare Workers). Só repassa mensagens entre o anfitrião e os convidados.

@@ -157,3 +157,22 @@ body.underwater::after{content:'';position:fixed;inset:0;pointer-events:none;bac
 @media (max-width:1180px){#fps{top:52px}}
 html.dry .card,html.dry .toast{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html.dry .vign{display:none}
+
+/* sala online: caixinha com código, jogadores e chat */
+#net{position:fixed;left:14px;top:190px;z-index:3;width:300px;color:#eef3ea;font-size:14px;pointer-events:none}
+#net .nt{display:inline-flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;border-radius:9px;background:rgba(12,22,17,.82)}
+#net .nt button{pointer-events:auto;border:0;border-radius:6px;padding:4px 9px;background:rgba(255,255,255,.14);color:inherit;font:inherit;cursor:pointer}
+#net .nl{display:flex;flex-direction:column;gap:3px;margin-top:5px;max-height:190px;overflow:hidden}
+#net .nl div{align-self:flex-start;max-width:100%;padding:3px 9px;border-radius:7px;background:rgba(12,22,17,.78);overflow-wrap:anywhere}
+#net .nl .s{color:#f0d27a}
+#net .nl b{color:#9be7ff}
+#net form{display:none;margin-top:5px}
+#net.on form{display:block}
+#net.on .nl{overflow:auto;pointer-events:auto}
+#net input{pointer-events:auto;width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--gold);background:rgba(12,22,17,.95);color:#fff;font-size:16px}
+html.touch #net{left:172px;top:62px;width:260px;font-size:12px}
+html.touch #net .nl{max-height:84px}
+.net-in label,.net-lb{display:block;margin:12px 0 6px;font-weight:700}
+.net-in div{display:flex;gap:8px}
+.net-in input{flex:1;min-width:0;padding:10px 12px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);font:700 20px monospace;text-transform:uppercase;letter-spacing:1px}
+.net-av:empty{display:none}

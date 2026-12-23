@@ -56,3 +56,4 @@ O contador de FPS fica no alto da tela e pode ser desligado na pausa. Se o jogo 
 - `index.html`: página do jogo.
 - `assets/game.js`: o jogo inteiro, com o three.js incluído no começo do arquivo e o código do jogo depois.
 - `assets/game.css`: estilos da interface.
+- `servidor/`: servidor das salas online (Cloudflare Workers). Só repassa mensagens entre o anfitrião e os convidados. O jogo ainda não usa: o modo online está em construção.

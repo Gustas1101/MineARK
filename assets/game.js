@@ -20534,7 +20534,7 @@ class Menus {
     this.show();
     this.root.innerHTML = `<div class="sbox card"><h1 class="title">SURVIVAL <em>CIVILIZATION</em></h1><p class="sub">Você chega sozinho a um mundo que já existia antes de você. Explore, sobreviva, encontre comunidades — ou funde a sua.</p>
       <div class="menu">${hasSave ? `<button class="btn" data-a="cont">Continuar · ${esc(hasSave)}</button>` : ""}<button class="btn ${hasSave ? "ghost" : ""}" data-a="new">Novo jogo</button><button class="btn ghost" data-a="gfx">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="online">Jogar com amigos (online)</button></div>
-      <div class="keys">${[["WASD", "andar"], ["Shift", "correr"], ["Espaço", "pular"], ["E / clique", "coletar, conversar, construir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "primeira/terceira pessoa"], ["Q", "comer"], ["Esc", "pausa"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div>
+      <div class="keys">${[["WASD", "andar"], ["W duas vezes", "correr"], ["Shift", "agachar"], ["Espaço", "pular"], ["E / clique", "coletar, conversar, construir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "primeira/terceira pessoa"], ["Q", "comer"], ["Esc", "pausa"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div>
       <p class="note">Clique no jogo para travar o mouse e olhar em volta. Se o navegador não permitir, arraste para girar a câmera.</p></div>`;
     this.root.querySelector('[data-a="new"]').addEventListener("click", on.newGame);
     this.root.querySelector('[data-a="gfx"]').addEventListener("click", on.graphics);
@@ -20663,7 +20663,7 @@ class Menus {
   }
   pause(on) {
     this.show();
-    this.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:36px">Pausa</h2><div class="menu" style="margin-top:14px"><button class="btn" data-a="r">Continuar</button><button class="btn ghost" data-a="s">Salvar agora</button><button class="btn ghost" data-a="g">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="fps"></button><button class="btn ghost" data-a="q">Salvar e voltar ao menu</button></div><div class="keys">${[["WASD", "andar"], ["Shift", "correr"], ["E / clique", "agir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "câmera"], ["Q", "comer"], ["R", "girar construção"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div></div>`;
+    this.root.innerHTML = `<div class="sbox card" style="width:min(560px,100%)"><h2 style="font-size:36px">Pausa</h2><div class="menu" style="margin-top:14px"><button class="btn" data-a="r">Continuar</button><button class="btn ghost" data-a="s">Salvar agora</button><button class="btn ghost" data-a="g">Gráficos: ${QUALITY[loadLevel()].label}</button><button class="btn ghost" data-a="fps"></button><button class="btn ghost" data-a="q">Salvar e voltar ao menu</button></div><div class="keys">${[["WASD", "andar"], ["W duas vezes", "correr"], ["Shift", "agachar"], ["E / clique", "agir"], ["Tab", "inventário"], ["C", "fabricar"], ["B", "construir"], ["J", "tarefas"], ["M", "mapa"], ["1–6", "item na mão"], ["V", "câmera"], ["Q", "comer"], ["R", "girar construção"]].map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join("")}</div></div>`;
     this.root.querySelector('[data-a="r"]').addEventListener("click", on.resume);
     this.root.querySelector('[data-a="g"]')?.addEventListener("click", on.graphics);
     const fb = this.root.querySelector('[data-a="fps"]'), ft = () => fb.textContent = "FPS na tela: " + (FPS.on ? "ligado" : "desligado");
@@ -21960,6 +21960,7 @@ function updateAnimal(a, dt, hour, w) {
 function move(a, tx, tz, sp, dt, w, allowWater) {
   const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
   if (d < 0.05) return d;
+  sp = nadoFreio(a, w, sp);
   const s = Math.min(d, sp * dt);
   let dirA = Math.atan2(dx, dz);
   const tries = [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1], side = a.id % 2 === 0 ? 1 : -1;
@@ -21970,7 +21971,7 @@ function move(a, tx, tz, sp, dt, w, allowWater) {
   const p = { x: 0, z: 0 };
   for (let k = 0; k < tries.length; k++) {
     const ang = dirA + tries[k] * side, nx = a.x + Math.sin(ang) * s, nz = a.z + Math.cos(ang) * s;
-    if (!allowWater && w.hf.waterDepth(nx, nz) > 0.6) continue;
+    if (!allowWater && w.hf.waterDepth(nx, nz) > 0.6 && !nadoPode(a.sp)) continue;
     p.x = nx;
     p.z = nz;
     w.collide(p, a.sp.size * 0.25);
@@ -22928,7 +22929,7 @@ class World {
     this.hf = new HeightField(cfg);
     this.sites = placeSites(this.hf);
     this.nodes = generateResources(this.hf);
-    for (const n of this.nodes) this.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: () => n.type === "tree" || n.type === "rock" && n.amt >= 1 });
+    for (const n of this.nodes) this.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: () => (n.type === "tree" || n.type === "rock") && n.amt >= 1 });
     this.deco = generateDecorative(this.hf, this.nodes, opts.forestFill ?? 1);
     for (const n of this.deco) this.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: () => n.amt > 0 });
     for (const s of this.sites) this.addVillage(new Village(this.hf, s));
@@ -24226,7 +24227,7 @@ class Hud {
       <div class="cross hidden"></div>
       <div class="banner"><small></small><h2></h2><p></p></div>
       <div class="hotbar card"></div>
-      <div class="hint card"><kbd>WASD</kbd> andar · <kbd>Shift</kbd> correr · <kbd>E</kbd>/clique agir · <kbd>Tab</kbd> inventário · <kbd>C</kbd> fabricar · <kbd>B</kbd> construir · <kbd>J</kbd> tarefas · <kbd>M</kbd> mapa · <kbd>V</kbd> câmera · <kbd>Esc</kbd> pausa</div>
+      <div class="hint card"><kbd>WASD</kbd> andar · <kbd>W</kbd> duas vezes: correr · <kbd>Shift</kbd> agachar · <kbd>E</kbd>/clique agir · <kbd>Tab</kbd> inventário · <kbd>C</kbd> fabricar · <kbd>B</kbd> construir · <kbd>J</kbd> tarefas · <kbd>M</kbd> mapa · <kbd>V</kbd> câmera · <kbd>Esc</kbd> pausa</div>
       <div class="labels"></div>`;
     document.body.appendChild(this.root);
     this.hurtEl = el("div", "hurt");
@@ -32096,7 +32097,7 @@ class MecSys {
       this.setFocus(a);
       this.toast(`Segure firme! Temperamento ${Math.round(t.temper)}%`);
       this.tip("buck", "Domando: aguente os pinotes. Cada pinote tem chance (o temperamento) de amansar de vez. Se cair, a chance sobe para a próxima tentativa.");
-    } else this.tip("ride", `Montado: W/S acelera e freia, A/D vira (curva mais aberta em velocidade), Shift galopa gastando estamina${T.jump ? ", Espaço pula" : ""}${T.swim >= 4 ? ", nada bem" : ""}. E ou Ctrl para descer. Dá para usar arma corpo a corpo e arco montado.`);
+    } else this.tip("ride", `Montado: W/S acelera e freia, A/D vira (curva mais aberta em velocidade), W duas vezes galopa gastando estamina${T.jump ? ", Espaço pula" : ""}${T.swim >= 4 ? ", nada bem" : ""}. E para descer. Dá para usar arma corpo a corpo e arco montado.`);
     Sfx.play("pick");
   }
   dismount(quiet = false, thrown = false) {
@@ -32143,7 +32144,8 @@ class MecSys {
     }
     const P = a.pet, sp = a.sp, water2 = hf.cfg.water;
     const depth = hf.waterDepth(a.x, a.z);
-    const swimDepth = sp.plan === "crocodilo" ? 0.35 : sp.size * 0.36;
+    const swimDepth = nadoFundo(a);
+    a.nadoT = (a.nadoT ?? a.id) + dt;
     m.swim = depth > swimDepth;
     let stam = P ? P.stam ?? T.stam : 100;
     if (m.bravo) {
@@ -32218,7 +32220,7 @@ class MecSys {
     const gy = w.bs ? w.bs.groundY(a.x, a.z, a.y) : hf.H(a.x, a.z);
     const swimNow = hf.waterDepth(a.x, a.z) > swimDepth;
     if (swimNow && m.vy <= 0) {
-      const ty = Math.max(gy, water2 - (sp.plan === "crocodilo" ? 0.28 : sp.size * 0.33));
+      const ty = Math.max(gy, nadoAlvo(a, hf));
       a.y += (ty - a.y) * Math.min(1, dt * 5);
       m.vy = 0;
       m.grounded = true;
@@ -32527,7 +32529,7 @@ class MecSys {
     const m = this.mount;
     if (m) {
       if (m.bravo) return `${k}Pular fora · aguente os pinotes!`;
-      return `${k}Descer ${mut(`· Ctrl desce · Shift galope${m.T.jump ? " · Espaço pula" : ""}`)}`;
+      return `${k}Descer ${mut(`· W duas vezes galope${m.T.jump ? " · Espaço pula" : ""}`)}`;
     }
     if (t && t.kind === "animal" && t.a.hp > 0) {
       const a = t.a;
@@ -34759,7 +34761,7 @@ const CAV_CSS = `
     return f0.call(this, a, dmg, o);
   });
   W("tip", function(f0, id, text) {
-    if (/^near_(cavalo|puruca)/.test(id)) return f0.call(this, "cav_near", "Cavalos e pôneis são ariscos e andam em manada com um garanhão (barra de alerta sobre eles). Agache (Ctrl), chegue devagar pela lateral e pare quando o alerta subir. Correr, chegar de frente ou com carne crua espanta a manada.");
+    if (/^near_(cavalo|puruca)/.test(id)) return f0.call(this, "cav_near", "Cavalos e pôneis são ariscos e andam em manada com um garanhão (barra de alerta sobre eles). Agache (Shift), chegue devagar pela lateral e pare quando o alerta subir. Correr, chegar de frente ou com carne crua espanta a manada.");
     if (id === "calm_doma") return;
     return f0.call(this, id, text);
   });
@@ -34791,7 +34793,7 @@ const CAV_CSS = `
         T2.jump = 0;
         T2.swimRun = T.swim;
         m.bare = true;
-        this.tip("cav_bare", "Em pelo (sem sela): só ao passo, sem pular e sem armas. Com uma sela (C: 3 couro + 2 corda) ele galopa com Shift.");
+        this.tip("cav_bare", "Em pelo (sem sela): só ao passo, sem pular e sem armas. Com uma sela (C: 3 couro + 2 corda) ele galopa com dois toques no W.");
       }
       m.T = T2;
     }
@@ -34953,7 +34955,7 @@ Object.assign(MecSys.prototype, {
       if (c.conf > 0 && !hard) c.conf = Math.max(0, c.conf - 6);
       if (cv.scareT <= 0) {
         cv.scareT = 5;
-        this.toast(`A manada disparou! ${c.conf > 0 ? `Confiança de ${mecArt(a.sp) === "a" ? "a" : "o"} ${mecPlainName(a.sp).toLowerCase()} caiu para ${Math.round(c.conf)}%.` : "Chegue agachado (Ctrl), devagar e pela lateral."}`, "b");
+        this.toast(`A manada disparou! ${c.conf > 0 ? `Confiança de ${mecArt(a.sp) === "a" ? "a" : "o"} ${mecPlainName(a.sp).toLowerCase()} caiu para ${Math.round(c.conf)}%.` : "Chegue agachado (Shift), devagar e pela lateral."}`, "b");
         this.tip("cav_bolt", "Assustou! O alerta enche quando você corre, chega de frente, anda em pé perto demais ou carrega carne/peixe cru (o cheiro espanta). Agachado e parado, o alerta baixa.");
       }
     }
@@ -35371,7 +35373,7 @@ Object.assign(MecSys.prototype, {
     }
     const at = this.cavPetAttrs(a), T = this.T(a);
     this.g.hud.showBanner("Domado!", `${a.pet ? a.pet.name : nm} · ${nm} ${tr.temper}`, `Velocidade ${Math.round(T.run * at.v * 3.6)} km/h · fôlego ${Math.round(T.stam * at.e)} · salto ${(T.jump * at.s) ** 2 / 38 > 0 ? ((T.jump * at.s) ** 2 / 38).toFixed(1) + " m" : "—"}`);
-    this.tip("cav_tamed", "Domado! Em pelo ele só anda ao passo e você não usa armas. Com uma sela (C: 3 couro + 2 corda; E nele → Selar) ele galopa (Shift) e pula (Espaço). Atributos no menu (E nele).");
+    this.tip("cav_tamed", "Domado! Em pelo ele só anda ao passo e você não usa armas. Com uma sela (C: 3 couro + 2 corda; E nele → Selar) ele galopa (W duas vezes) e pula (Espaço). Atributos no menu (E nele).");
     return MEC.playerUpdate.call(p, dt, { x: 0, z: 0 }, false, false, camYaw, fp, false);
   },
   cavPetAttrs(a) {
@@ -35600,7 +35602,7 @@ Object.assign(MecSys.prototype, {
       const held = p.heldItem, smell = this.cavSmell();
       let h = "", k = "";
       if (a.alertT > 0) h = "Fugiu assustado! Espere a manada acalmar.", k = "bad";
-      else if (c.alert > 70) h = "Muito alerta! Pare e fique agachado (Ctrl).", k = "bad";
+      else if (c.alert > 70) h = "Muito alerta! Pare e fique agachado (Shift).", k = "bad";
       else if (smell) h = "Cheiro de carne/peixe cru espanta cavalos: guarde no baú ou asse.", k = "bad";
       else if (c.halter) h = c.conf >= need * 0.75 ? "Com cabresto · E (sem comida na mão) monta para domar" : `Desconfiado · dê comida (precisa ${Math.round(need * 0.75)}% para montar)`, k = c.conf >= need * 0.75 ? "ok" : "";
       else if (s.full) h = `Satisfeito · volte em ~${Math.max(1, Math.ceil(s.hrs))} h de jogo`;
@@ -35608,7 +35610,7 @@ Object.assign(MecSys.prototype, {
       else if (this.cavFoodGain(held) > 0) h = `Ofereça na mão (E) · ${s.n}/${s.max} nesta visita${c.conf < 10 ? " · ganhe confiança agachado primeiro" : ""}`;
       else if (held === "frutas" || held === "isca_fruta") h = "Cavalos não comem frutas: capim, milho, cana ou rapadura", k = "bad";
       else if (held === "cabresto") h = `Cabresto só com ${need}% de confiança — antes disso, coice!`, k = "bad";
-      else if (c.conf < 25) h = "Agache (Ctrl), chegue devagar pela lateral, pare se o alerta subir";
+      else if (c.conf < 25) h = "Agache (Shift), chegue devagar pela lateral, pare se o alerta subir";
       else h = "Segure capim, milho, cana ou rapadura (1–6) e espere ele vir";
       const sE = E.querySelector(".s");
       if (sE.textContent !== h) sE.textContent = h;
@@ -35920,7 +35922,7 @@ function mbJoyMove(P, x, y) {
     if (ux < -0.38) want.add("KeyA");
     if (uy < -0.38) want.add("KeyW");
     if (uy > 0.38) want.add("KeyS");
-    if (MB.S.autoRun && mag > 0.97) want.add("ShiftLeft");
+    if (MB.S.autoRun && mag > 0.97) want.add("Correr");
     const out = mag > 0.96 ? 1 : 0.3 + 0.7 * mag;
     MB.joy = { x: ux * out, z: -uy * out };
   } else MB.joy = null;
@@ -37691,10 +37693,10 @@ class Game {
       this.cam.zoom(inp.wheel);
     }
     const mv = blockMove ? { x: 0, z: 0 } : { x: (inp.down("KeyD") ? 1 : 0) - (inp.down("KeyA") ? 1 : 0), z: (inp.down("KeyW") ? 1 : 0) - (inp.down("KeyS") ? 1 : 0) };
-    p.update(dt, mv, inp.down("ShiftLeft") || inp.down("ShiftRight"), !blockMove && inp.down("Space"), this.cam.yaw, this.cam.fp, !blockMove && (inp.down("ControlLeft") || inp.down("ControlRight")));
+    p.update(dt, mv, CTL.correr(inp), !blockMove && inp.down("Space"), this.cam.yaw, this.cam.fp, !blockMove && CTL.agachar(inp));
     const nearFire = w.pbs.some((b) => b.kind === "fogueira" && !b.working && Math.hypot(b.x - p.x, b.z - p.z) < 6) || w.villages.some((v) => v.state === "habitada" && Math.hypot(v.center.x - p.x, v.center.z - p.z) < 6);
     p.stats.update(dt, { moving: p.moving, sprinting: p.sprinting, restBoost: nearFire, swimming: p.swimming, underwater: p.underwater });
-    if (p.swimming) this.tip("swim", "Nadando: Ctrl mergulha e Espaço sobe. Embaixo d’água o fôlego acaba. Cuidado com jacarés, sucuris e poraquês.");
+    if (p.swimming) this.tip("swim", "Nadando: Shift mergulha e Espaço sobe. Embaixo d’água o fôlego acaba. Cuidado com jacarés, sucuris e poraquês.");
     if (p.underwater && p.stats.folego < 35) this.tip("breath", "O fôlego está acabando! Aperte Espaço para subir.");
     if (!p.stats.alive && !this.dead) this.die();
     this.target = this.dead || this.uiOpen ? null : this.findTarget();
@@ -39696,7 +39698,7 @@ class ILMundo {
   }
 }
 const IL_SOLIDO = /* @__PURE__ */ new Set(["tree", "rock", "seringueira", "cupim"]);
-const ilSolido = (n) => n.deco ? () => n.amt > 0 : n.type === "tree" || n.type === "seringueira" ? () => true : IL_SOLIDO.has(n.type) || n.type.startsWith("min_") ? () => n.amt >= 1 : () => false;
+const ilSolido = (n) => n.deco ? () => n.amt > 0 : n.type === "seringueira" ? () => true : n.type === "tree" ? () => n.amt >= 1 : IL_SOLIDO.has(n.type) || n.type.startsWith("min_") ? () => n.amt >= 1 : () => false;
 /* ---------- bichos por região ---------- */
 S2("caranguejo", "Caranguejo-uçá", "aranha", "chao", "arisco", 0.32, 6, 0.6, 2.4, 0, 0, 2, 5, 3, 13191722, 9057818, "Mora em tocas na areia e corre de lado quando alguém chega.", { drops: { carne_crua: 1 } });
 S2("escorpiao", "Escorpião-preto", "aranha", "chao", "defensivo", 0.38, 14, 0.6, 2.2, 9, 1.6, 1, 2, 3, 2500134, 5916218, "Vive no escuro das cavernas. A ferroada tem veneno.", { veneno: true, venenoDps: 1.2, venenoT: 6, drops: { veneno: 1 } });
@@ -42547,14 +42549,14 @@ const dmNada = (sp) => sp.habitat === "agua" && sp.id !== "ariranha";
 }
 const DM_DICAS = {
   near_nocaute: "Todo bicho pode ser domado. 1) Faça dormir com dardo sonífero (zarabatana) ou flecha sonífera. 2) Aperte E para deixar comida. 3) Se o sono estiver acabando, mais um dardo. Aparece a barra roxa (sono) e a verde (confiança).",
-  cav_near: "Cavalos e pôneis andam em manada e são ariscos. Agache (Ctrl), chegue devagar e acerte dardos soníferos: a manada dispara, mas quem levou dardo vai ficando lento até dormir.",
+  cav_near: "Cavalos e pôneis andam em manada e são ariscos. Agache (Shift), chegue devagar e acerte dardos soníferos: a manada dispara, mas quem levou dardo vai ficando lento até dormir.",
   cav_bolt: "Assustou! Correr, chegar de frente ou levar carne crua espanta a manada. Agachado e parado, o alerta baixa.",
   cav_vindo: null, cav_bare: null, cav_halter: null, cav_rodeo: null, cav_tamed: null, craft_cabresto: null, needclub: null, knock: null, ko: null,
   menu: "Menu do bicho: use as teclas 1 a 9 ou toque na linha. E monta (com sela) ou fecha.",
   tamed: "Bicho domado! E nele dá ordens (seguir, ficar, vaguear e postura) e mostra para que ele serve. Dê comida de vez em quando.",
   craft_sela: "Sela de couro: serve em cavalo e anta. E no bicho domado → Selar. Depois E de novo para montar.",
   craft_capim: "Feixe de capim: comida de cervo, veado, capivara e peixe-boi. Use para domar e para alimentar.",
-  ride: "Montado: W/S acelera e freia, A/D vira, Shift corre (gasta o fôlego dele), Espaço pula (quem pula). Clique ataca com o golpe do bicho e o botão direito usa o especial. E desce. Suas armas ficam guardadas."
+  ride: "Montado: W/S acelera e freia, A/D vira, W duas vezes corre (gasta o fôlego dele), Espaço pula (quem pula). Clique ataca com o golpe do bicho e o botão direito usa o especial. E desce. Suas armas ficam guardadas."
 };
 const DM_TIRO = { sono: false }; // verdadeiro enquanto uma munição de sono acerta: ela não conta como pancada
 /** Estado do ramo na partida. */
@@ -42793,7 +42795,7 @@ function dmAlimenta(sys, a) {
     const k = "<kbd>E</kbd>", mut = (s) => `<span style="color:var(--mut)">${s}</span>`, m = this.mount;
     if (m && !m.bravo) {
       const T = m.T;
-      return `${k}Descer ${mut(`· <kbd>Clique</kbd> ${esc(T.golpe?.[1] ?? "")} · <kbd>Botão dir.</kbd> ${esc(T.esp?.[1] ?? "")}${T.agua ? " · Ctrl mergulha · Espaço sobe" : T.jump ? " · Espaço pula" : ""}`)}`;
+      return `${k}Descer ${mut(`· <kbd>Clique</kbd> ${esc(T.golpe?.[1] ?? "")} · <kbd>Botão dir.</kbd> ${esc(T.esp?.[1] ?? "")}${T.agua ? " · Shift mergulha · Espaço sobe" : T.jump ? " · Espaço pula" : ""}`)}`;
     }
     const a = t && t.kind === "animal" && t.a.hp > 0 ? t.a : null;
     if (a && !a.pet && DM_ESP[a.sp.id]) {
@@ -45509,7 +45511,7 @@ RAMOS.on("tick", (dt, g) => {
 
 /* ---------- textos de ajuda ---------- */
 {
-  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Ctrl", "mergulhar com boto e peixe-boi"]];
+  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"]];
   const poe = (m) => m.root.querySelector(".keys")?.insertAdjacentHTML("beforeend", novas.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join(""));
   const main = Menus.prototype.main, pause = Menus.prototype.pause;
   const toque = (m) => {
@@ -45657,11 +45659,11 @@ function coCopa(k) {
   return voxMesh([...C.values()].filter((e) => e.n >= min).map((e) => e.c), t * 2, [-0.5, 0, -0.5]);
 }
 {
-  /* árvore de enfeite derrubada: a altura zero deixava uma placa preta no chão */
+  /* árvore derrubada some inteira: antes sobrava uma placa ou um toco preto no chão */
   const tm = ilVeg0.prototype.treeMats;
   ilVeg0.prototype.treeMats = function(n) {
     const r = tm.call(this, n);
-    if (n.deco && n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
+    if (n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
     return r;
   };
 }
@@ -45721,6 +45723,237 @@ RAMOS.on("init", (g) => {
 /* cavalo rosilho: era cor-de-rosa; o de verdade é castanho-avermelhado com pelos brancos */
 Object.assign(FV2_LOOK.cavalo_pantaneiro.variants.rosilho.look, { base: 9267290, spot: 11439498 });
 /* ==== fim [coordenador] ==== */
+
+/* =====================================================================================================
+ * ramo ajustes: um mapa só, controles como no Minecraft, árvore cortada some inteira, bichos nadam de verdade
+ * ===================================================================================================== */
+
+/* ---------- 1. Mapa: só a ilha. Vale e serra continuam no código para abrir mundos salvos antigos. ---------- */
+Menus.prototype.selectMap = function(onPick) {
+  const m = MAPS.find((x) => x.id === "ilha");
+  perfPrecompute(m);
+  onPick(m);
+};
+
+/* ---------- 2. Controles: Shift agacha (e mergulha), dois toques no W correm até soltar o W ---------- */
+const CTL = {
+  corre: false,
+  ult: -1e9,
+  JANELA: 320,
+  aperta(t) {
+    if (t - this.ult < this.JANELA) this.corre = true;
+    this.ult = t;
+  },
+  /** "Correr" é a tecla virtual do botão de correr do celular. */
+  correr(inp) {
+    if (!inp.down("KeyW")) this.corre = false;
+    return this.corre || inp.down("Correr");
+  },
+  agachar(inp) {
+    return inp.down("ShiftLeft") || inp.down("ShiftRight") || inp.down("ControlLeft") || inp.down("ControlRight");
+  }
+};
+addEventListener("keydown", (e) => {
+  if (e.code === "KeyW" && !e.repeat && e.target?.tagName !== "INPUT") CTL.aperta(e.timeStamp);
+});
+addEventListener("blur", () => CTL.corre = false);
+MB_ACT.run.k = "Correr";
+
+/* ---------- 3. Árvores: cortada, some por inteiro (sem toco) e volta no mesmo lugar ---------- */
+{
+  /* não brota em cima de gente nem de construção: espera mais um pouco */
+  const ocupado = (w, n) => Math.hypot(n.x - w.fw_x, n.z - w.fw_z) < n.r + 2 || IL.mundo?.limpo(n.x, n.z, 0.45) || w.pbs.some((b) => Math.hypot(b.x - n.x, b.z - n.z) < PB[b.kind].r + n.r + 0.5) || !!w.bs?.pointIn && (w.bs.pointIn(n.x, n.y + 0.4, n.z, n.r + 0.5) || w.bs.pointIn(n.x, n.y + 2, n.z, n.r + 0.5));
+  const rg = World.prototype.regen;
+  World.prototype.regen = function(dt) {
+    const p = RAMOS_AJ_G?.player;
+    this.fw_x = p?.x ?? 1e9;
+    this.fw_z = p?.z ?? 1e9;
+    for (const n of this.nodes) if (n.type === "tree" && n.amt < 1 && n.regenT <= dt && ocupado(this, n)) n.regenT = dt + 8;
+    rg.call(this, dt);
+    /* as árvores de paisagem também voltam; as tiradas por uma construção (sem regenT) não */
+    for (const n of this.deco) {
+      if (n.amt >= 1 || !(n.regenT > 0)) continue;
+      n.regenT -= dt;
+      if (n.regenT > 0) continue;
+      if (ocupado(this, n)) n.regenT = 8;
+      else {
+        n.amt = n.max ?? 1;
+        this.changed.add(n);
+      }
+    }
+  };
+}
+let RAMOS_AJ_G = null;
+
+/* ---------- 4. Nado ---------- */
+/* velocidade nadando (m/s); quem não está aqui nada devagar */
+const NADO_VEL = { anta: 4.4, capivara: 3.6, bufalo: 3, onca: 3.8, onca_parda: 3, jaguatirica: 2.4, cervo_pantanal: 3.2, cachorro_vinagre: 2.8 };
+/* estes entram na água por gosto, não só para atravessar */
+const NADO_GOSTA = { anta: 0.4, capivara: 0.45, bufalo: 0.3, onca: 0.2, cervo_pantanal: 0.25, cachorro_vinagre: 0.2 };
+const NADO_AR = new Set(["ave", "aveGrande", "primata", "preguica", "golfinho", "peixeBoi", "peixe", "peixeGrande", "peixeEletrico", "serpente", "formiga"]);
+const NADO_CALA = {};
+/** bicho de terra que o nado controla (peixes, botos, cobras-d'água, aves e macacos têm o próprio) */
+const nadoTerra = (sp) => sp.habitat !== "agua" && !NADO_AR.has(sp.plan) && !NADO_AR.has(sp.ai) && sp.id !== "ariranha";
+/** atravessa água funda por conta própria? */
+const nadoPode = (sp) => sp.plan === "crocodilo" || nadoTerra(sp) && sp.size >= 0.7 && fv2PlanOf(sp) !== "ave";
+/** quanto do corpo fica embaixo d'água, medido do pé até a linha da água: quase todo o tronco; cabeça e dorso ficam fora */
+function nadoCala(a) {
+  const c = NADO_CALA[a.sp.id];
+  if (c) return c;
+  const A = RAMOS_AJ_G?.fauna.rigs.get(a)?.fv2;
+  if (!A) return a.sp.size * 0.36;
+  const M = A.meta, h = anDim(A).h;
+  return NADO_CALA[a.sp.id] = M.kind === "sprawl" ? M.bodyY * 0.6 + h * 0.25 : M.bodyY + h * 0.35;
+}
+const nadoFundo = (a) => nadoCala(a) - 0.05;
+/** altura do corpo boiando, com o balanço da água. A superfície vem da profundidade: serve no mar, no rio e no planalto. */
+function nadoAlvo(a, hf) {
+  const sup = hf.H(a.x, a.z) + hf.waterDepth(a.x, a.z);
+  a.nadoT = a.nadoT ?? a.id * 1.7;
+  return sup - nadoCala(a) + Math.sin(a.nadoT * 1.9) * Math.min(0.045, nadoCala(a) * 0.12);
+}
+/** freio da água: vadeando perde força aos poucos; nadando, a velocidade é a do nado */
+function nadoFreio(a, w, v) {
+  if (!nadoTerra(a.sp) || a.sp.plan === "crocodilo") return v;
+  const d = w.hf.waterDepth(a.x, a.z), f = nadoFundo(a);
+  if (d < 0.2) return v;
+  const n = NADO_VEL[a.sp.id] ?? 1.5 + Math.min(1.2, a.sp.size * 0.6);
+  return d >= f ? Math.min(v, n) : Math.min(v, lerp$1(Math.max(v, n), n, (d - 0.2) / Math.max(0.05, f - 0.2)));
+}
+{
+  const u0 = updateAnimal;
+  updateAnimal = function(a, dt, hour, w) {
+    const y0 = a.y;
+    u0(a, dt, hour, w);
+    const sp = a.sp;
+    if (a.state === "desacordado" || !nadoTerra(sp) || MEC.sys?.mount?.a === a) return;
+    const hf = w.hf, d = hf.waterDepth(a.x, a.z);
+    if (d < 0.3) {
+      a.nadoV = 0;
+      if (a.inWater) a.inWater = false;
+      return;
+    }
+    const H = hf.H(a.x, a.z);
+    if (a.hp <= 0) {
+      /* morto: afunda devagar até boiar de lado */
+      a.y = Math.max(H, Math.max(y0 - 0.5 * dt, H + d - nadoCala(a) - 0.1));
+      return;
+    }
+    const nada = d > nadoFundo(a);
+    a.inWater = nada;
+    if (!nada) {
+      a.nadoV = 0;
+      a.y = H;
+      return;
+    }
+    /* empuxo: a água empurra para a linha de flutuação e amortece; quem cai afunda um pouco e volta */
+    a.nadoT = (a.nadoT ?? a.id * 1.7) + dt;
+    const alvo = Math.max(H, nadoAlvo(a, hf));
+    if (dt > 0.12 || Math.abs(y0 - alvo) > 4) {
+      a.y = alvo;
+      a.nadoV = 0;
+      return;
+    }
+    a.nadoV = (a.nadoV ?? 0) + ((alvo - y0) * 26 - (a.nadoV ?? 0) * 6) * dt;
+    a.y = Math.max(H, y0 + a.nadoV * dt);
+  };
+  /* passeio: quem gosta de água escolhe, às vezes, um ponto dentro dela */
+  const pw = pickWander;
+  pickWander = function(a, w, radius) {
+    const g = NADO_GOSTA[a.sp.id];
+    if (g && a.rng() < g) for (let k = 0; k < 8; k++) {
+      const an = a.rng() * TAU, r = 4 + a.rng() * Math.max(14, radius), x = a.homeX + Math.cos(an) * r, z = a.homeZ + Math.sin(an) * r, d = w.hf.waterDepth(x, z);
+      if (d > 0.5 && d < 4) {
+        a.wp = [x, z];
+        return;
+      }
+    }
+    pw(a, w, radius);
+  };
+  /* pose: cachorrinho. Patas remando por baixo, cabeça erguida, rabo esticado na água. */
+  const q0 = fv2AnimQuad;
+  fv2AnimQuad = function(r, a, dt, dd, M) {
+    q0(r, a, dt, dd, M);
+    const k = r.nado = fv2Ease(r.nado ?? 0, a.inWater && a.state !== "desacordado" ? 1 : 0, Math.min(1, dt * 5));
+    if (k < 0.02) return;
+    r.nadoP = ((r.nadoP ?? 0) + dt * (0.75 + Math.min(1, r.v / 3) * 0.75) / Math.max(0.7, Math.sqrt(a.sp.size))) % 1;
+    for (let i = 0; i < r.legs.length; i++) {
+      const p = (r.nadoP + FV2_TROT[i]) * TAU, L = r.legs[i], tras = i > 1;
+      L.rotation.x = lerp$1(L.rotation.x, (tras ? 0.35 : -0.45) + Math.sin(p) * (tras ? 0.5 : 0.62), k);
+      if (r.knees[i]) r.knees[i].rotation.x = lerp$1(r.knees[i].rotation.x, 0.35 + Math.max(0, -Math.cos(p)) * 0.95, k);
+    }
+    const P = r.nadoP * TAU;
+    r.body.position.y = lerp$1(r.body.position.y, M.bodyY + Math.sin(P * 2) * 0.012 * a.sp.size, k);
+    r.body.rotation.x = lerp$1(r.body.rotation.x, -0.13, k);
+    r.body.rotation.z += Math.sin(P) * 0.045 * k;
+    if (r.neck) r.neck.rotation.x = lerp$1(r.neck.rotation.x, -0.22, k);
+    if (r.head) r.head.rotation.x = lerp$1(r.head.rotation.x, r.neck ? 0.25 : -0.12, k);
+    for (let i = 0; i < r.tails.length; i++) {
+      r.tails[i].rotation.x = lerp$1(r.tails[i].rotation.x, i ? 0 : 0.12, k);
+      r.tails[i].rotation.y = lerp$1(r.tails[i].rotation.y, Math.sin(P - i * 0.7) * 0.3, k);
+    }
+  };
+}
+/* ondinhas: anéis que nascem no peito de quem nada e se abrem para trás */
+const NADO_ONDA = { l: [], i: 0, t: 0, geo: null };
+RAMOS.on("init", (g) => {
+  RAMOS_AJ_G = g;
+  CTL.corre = false;
+  const N = g.Q.dry ? 8 : 18;
+  if (!NADO_ONDA.geo) {
+    const o = NADO_ONDA.geo = new BufferGeometry(), v = [], ix = [], S = 18;
+    for (let i = 0; i <= S; i++) {
+      const a = i / S * TAU;
+      v.push(Math.cos(a), 0, Math.sin(a), Math.cos(a) * 0.86, 0, Math.sin(a) * 0.86);
+      if (i < S) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    o.setAttribute("position", new Float32BufferAttribute(v, 3));
+    o.setIndex(ix);
+  }
+  NADO_ONDA.l = [];
+  for (let i = 0; i < N; i++) {
+    const m = new Mesh(NADO_ONDA.geo, new MeshBasicMaterial({ color: 15399935, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
+    m.visible = false;
+    m.renderOrder = 3;
+    m.vida = 0;
+    g.gfx.scene.add(m);
+    NADO_ONDA.l.push(m);
+  }
+});
+RAMOS.on("tick", (dt, g) => {
+  const O = NADO_ONDA;
+  for (const m of O.l) {
+    if (!(m.vida > 0)) continue;
+    m.vida -= dt / 1.5;
+    if (m.vida <= 0) {
+      m.visible = false;
+      continue;
+    }
+    const e = 1 - m.vida;
+    m.scale.set(m.tam * (0.45 + e * 1.5), 1, m.tam * (0.45 + e * 1.5));
+    m.material.opacity = 0.42 * m.vida * Math.min(1, e * 6);
+  }
+  if ((O.t -= dt) > 0) return;
+  O.t = 0.12;
+  const p = g.player;
+  for (const a of g.world.animals) {
+    if (!a.inWater || a.hp <= 0 || !nadoTerra(a.sp) || a.state === "desacordado" || Math.abs(a.x - p.x) > 34 || Math.abs(a.z - p.z) > 34) continue;
+    a.ondaT = (a.ondaT ?? 0) - 0.12;
+    if (a.ondaT > 0) continue;
+    const anda = a.speed > 0.3;
+    a.ondaT = anda ? 0.36 : 1.1;
+    const m = O.l[O.i = (O.i + 1) % O.l.length], f = anda ? a.sp.size * 0.3 : 0, hf = g.world.hf;
+    m.position.set(a.x + Math.sin(a.face) * f, hf.H(a.x, a.z) + hf.waterDepth(a.x, a.z) + 0.03, a.z + Math.cos(a.face) * f);
+    m.tam = 0.25 + a.sp.size * 0.4;
+    m.vida = 1;
+    m.visible = true;
+  }
+});
+RAMOS.on("para", () => {
+  for (const m of NADO_ONDA.l) m.removeFromParent(), m.material.dispose();
+  NADO_ONDA.l = [];
+  RAMOS_AJ_G = null;
+});
 
 let canvas = document.getElementById("gl");
 const menus = new Menus();

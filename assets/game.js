@@ -24852,7 +24852,7 @@ const Save = {
     }
   }
 };
-const DAY_LEN = 600;
+const DAY_LEN = 1440;
 const MAX_DT = typeof location !== "undefined" && new URLSearchParams(location.search).has("teste") ? 0.25 : 0.05;
 /* ==== [personagem] ==== */
 /*
@@ -39301,36 +39301,39 @@ function ilMarcos(w, scene) {
 const IL_PIC = { picareta: 1, picareta_bronze: 2, picareta_ferro: 3, picareta_aco: 4, picareta_titanio: 5 };
 const IL_PIC_NOME = ["", "picareta de pedra", "picareta de bronze", "picareta de ferro", "picareta de aço", "picareta de titânio"];
 const IL_FACA = /* @__PURE__ */ new Set(["faca"]);
-/** tipo do ponto de coleta -> item, nível da picareta, cor da rocha simples (reserva) */
+/** tipo do ponto de coleta -> item e nível da picareta */
 const IL_COLETA = {
-  min_cobre: { item: "minerio_cobre", nv: 1, cor: [8020574, 14251834] },
-  min_estanho: { item: "minerio_estanho", nv: 1, cor: [7170672, 12173000] },
-  min_carvao: { item: "carvao", nv: 1, cor: [7105644, 2500138] },
-  min_ferro: { item: "minerio_ferro", nv: 2, cor: [7233367, 14256709] },
-  min_enxofre: { item: "enxofre", nv: 2, cor: [8024170, 15128650] },
-  min_salitre: { item: "salitre", nv: 2, cor: [8355196, 15329498] },
-  min_cristal: { item: "cristal", nv: 2, cor: [6052970, 9071856] },
-  min_ouro: { item: "minerio_ouro", nv: 3, cor: [9145976, 15254074] },
-  min_obsidiana: { item: "obsidiana", nv: 3, cor: [2827059, 5521518] },
-  min_titanio: { item: "minerio_titanio", nv: 4, cor: [6053986, 9412533] },
+  min_cobre: { item: "minerio_cobre", nv: 1 },
+  min_estanho: { item: "minerio_estanho", nv: 1 },
+  min_carvao: { item: "carvao", nv: 1 },
+  min_ferro: { item: "minerio_ferro", nv: 2 },
+  min_enxofre: { item: "enxofre", nv: 2 },
+  min_salitre: { item: "salitre", nv: 2 },
+  min_cristal: { item: "cristal", nv: 2 },
+  min_ouro: { item: "minerio_ouro", nv: 3 },
+  min_obsidiana: { item: "obsidiana", nv: 3 },
+  min_titanio: { item: "minerio_titanio", nv: 4 },
   seringueira: { item: "latex", faca: true },
   cipo_sono: { item: "cipo_sono" },
   castanha: { item: "castanha" },
   cupim: { item: "insetos" },
   folhagem: { item: "folhas" }
 };
-const IL_DIA = 600;
+/** duração do dia, em segundos (a mesma do jogo) */
+const IL_DIA = DAY_LEN;
+/** bicho caçado volta depois deste tempo (s) */
+const IL_CACA = 1200;
 for (const [k, max, regen, label, verb] of [
-  ["min_cobre", 6, 2 * IL_DIA, "Rocha de cobre", "Quebrar"],
-  ["min_estanho", 6, 2 * IL_DIA, "Rocha de estanho", "Quebrar"],
-  ["min_carvao", 7, 2 * IL_DIA, "Rocha de carvão", "Quebrar"],
-  ["min_ferro", 7, 3 * IL_DIA, "Rocha de ferro", "Quebrar"],
-  ["min_enxofre", 6, 2 * IL_DIA, "Rocha de enxofre", "Quebrar"],
-  ["min_salitre", 6, 2 * IL_DIA, "Rocha de salitre", "Quebrar"],
-  ["min_cristal", 5, 4 * IL_DIA, "Cristal", "Quebrar"],
-  ["min_ouro", 4, 4 * IL_DIA, "Rocha de ouro", "Quebrar"],
-  ["min_obsidiana", 5, 3 * IL_DIA, "Obsidiana", "Quebrar"],
-  ["min_titanio", 5, 4 * IL_DIA, "Rocha de titânio", "Quebrar"],
+  ["min_cobre", 6, IL_DIA, "Rocha de cobre", "Quebrar"],
+  ["min_estanho", 6, IL_DIA, "Rocha de estanho", "Quebrar"],
+  ["min_carvao", 7, IL_DIA, "Rocha de carvão", "Quebrar"],
+  ["min_ferro", 7, IL_DIA, "Rocha de ferro", "Quebrar"],
+  ["min_enxofre", 6, IL_DIA, "Rocha de enxofre", "Quebrar"],
+  ["min_salitre", 6, IL_DIA, "Rocha de salitre", "Quebrar"],
+  ["min_cristal", 5, IL_DIA, "Cristal", "Quebrar"],
+  ["min_ouro", 4, IL_DIA, "Rocha de ouro", "Quebrar"],
+  ["min_obsidiana", 5, IL_DIA, "Obsidiana", "Quebrar"],
+  ["min_titanio", 5, IL_DIA, "Rocha de titânio", "Quebrar"],
   ["seringueira", 4, 240, "Seringueira", "Sangrar"],
   ["cipo_sono", 3, 240, "Cipó-do-sono", "Colher"],
   ["castanha", 4, 300, "Castanhas caídas", "Catar"],
@@ -39348,14 +39351,6 @@ function ilCaixas(l) {
   }
   return g;
 }
-function ilRochaSimples(a, b, s) {
-  const r = makeRng(s), l = [[a, 1, 0.75, 0.9, 0, -0.05, 0, 0.1], [a, 0.6, 0.5, 0.6, 0.45, -0.05, 0.2, 0.6], [a, 0.62, 0.45, 0.6, -0.1, 0.62, -0.05, 0.7], [a, 0.5, 0.4, 0.5, -0.45, -0.05, 0.2, 0.3]];
-  for (let i = 0; i < 10; i++) {
-    const q = i * 2.4, y = 0.1 + i * 0.08, d = y > 0.6 ? 0.34 : 0.52;
-    l.push([b, 0.2, 0.2, 0.2, Math.cos(q) * d, y, Math.sin(q) * d, r() * 3, r(), 0]);
-  }
-  return ilCaixas(l);
-}
 /* ---------- vegetação e recursos por pedaço de 64 m ---------- */
 const ilVeg0 = BlockVegetation;
 class ILVeg extends ilVeg0 {
@@ -39368,29 +39363,14 @@ class ILVeg extends ilVeg0 {
   }
   defineKinds() {
     super.defineKinds();
-    const f = flatMat(), dry = this.Q.dry;
-    for (const [k, d] of Object.entries(IL_COLETA)) if (d.cor) {
-      let geo, m = f;
-      if (typeof MMrocha === "function") ({ geo, mat: m } = MMrocha(k.slice(4)));
-      this.kinds.set(k, { geo: geo ?? ilRochaSimples(d.cor[0], d.cor[1], d.nv * 7 + k.length), mat: m, shadow: true });
+    const f = flatMat();
+    for (const [k, d] of Object.entries(IL_COLETA)) if (d.nv) {
+      const { geo, mat: m } = MMrocha(k.slice(4));
+      this.kinds.set(k, { geo, mat: m, shadow: true });
     }
     const P1 = 12105646, P2 = 9998194;
     this.kinds.set("t_sering", { geo: ilCaixas([[P1, 0.62, 1.02, 0.62, 0, -0.02, 0], [P2, 0.65, 0.05, 0.4, 0, 0.34, -0.13], [P2, 0.4, 0.09, 0.65, 0.12, 0.52, 0], [P2, 0.65, 0.04, 0.3, 0, 0.7, 0.18], [9274470, 0.64, 0.03, 0.64, 0, -0.01, 0], [P2, 0.66, 0.012, 0.3, 0, 0.17, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.2, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.23, 0.2, 0, 0.5], [15921888, 0.07, 0.07, 0.03, 0, 0.1, 0.32], [4861980, 0.26, 0.035, 0.24, 0, 0.075, 0.42], [15921888, 0.2, 6e-3, 0.18, 0, 0.109, 0.42]]), mat: f, shadow: true });
-    const fl = [];
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9;
-      fl.push([i % 2 ? 4882479 : 3954732, 0.34, 0.05, 1.05, Math.sin(a) * 0.5, 0.35 + i % 3 * 0.16, Math.cos(a) * 0.5, a, -0.45]);
-    }
-    this.kinds.set("folhagem", { geo: ilCaixas(fl), mat: f, shadow: false });
-    const cp = [];
-    for (let i = 0; i < 9; i++) {
-      const a = i * 0.7, h = 0.5 + i % 4 * 0.22;
-      cp.push([i % 2 ? 5195391 : 6114714, 0.09, h, 0.09, Math.sin(a) * 0.34, 0, Math.cos(a) * 0.34, a, 0.2, 0.15], [i % 3 ? 9067222 : 12027090, 0.2, 0.16, 0.2, Math.sin(a) * 0.36, h * 0.92, Math.cos(a) * 0.36, a]);
-    }
-    this.kinds.set("cipo_sono", { geo: ilCaixas(cp), mat: f, shadow: false });
-    this.kinds.set("castanha", { geo: ilCaixas([[6963746, 0.3, 0.28, 0.3, 0, 0, 0, 0.3], [5913114, 0.26, 0.25, 0.26, 0.45, 0, 0.2, 1], [6963746, 0.28, 0.26, 0.28, -0.3, 0, 0.42, 0.7], [9067058, 0.3, 0.1, 0.3, -0.1, 0, -0.45, 0.2], [14206104, 0.1, 0.08, 0.14, -0.06, 0.08, -0.42, 0.9], [5913114, 0.26, 0.24, 0.26, 0.3, 0, -0.35, 2]]), mat: f, shadow: false });
-    this.kinds.set("cupim", { geo: ilCaixas([[9065010, 1.1, 0.7, 1, 0, -0.1, 0, 0.2], [8210986, 0.8, 0.7, 0.75, 0.05, 0.5, 0, 0.7], [9065010, 0.5, 0.6, 0.5, -0.02, 1.1, 0.04, 0.3], [4465176, 0.14, 0.14, 0.1, 0.2, 0.4, 0.5], [4465176, 0.12, 0.12, 0.1, -0.25, 0.9, 0.36]]), mat: f, shadow: true });
-    void dry;
+    for (const k of ["folhagem", "cipo_sono", "castanha", "cupim"]) this.kinds.set(k, { geo: plChao(k), mat: plMat(), shadow: k === "cupim" });
   }
   chunkAt(x, z) {
     return this.fixo ?? super.chunkAt(x, z);
@@ -39480,11 +39460,17 @@ class ILMundo {
       n.amt = m[0];
       n.regenT = m[1];
       if (type === "bush" || type === "clay") n.amt = Math.min(n.max, n.amt + el2 * n.max / R.regen);
-      else if (n.amt < 1) {
+      else {
         n.regenT -= el2;
-        if (n.regenT <= 0) n.amt = n.max;
+        if (n.regenT <= 0) {
+          // nunca volta dentro de construção: tenta de novo daqui a pouco
+          if (n.amt < 1 && type !== "tree" && arOcupado(this.g, x, z, n.r, n.y)) n.regenT = 8;
+          else n.amt = n.max;
+        }
       }
     }
+    arEntra(n, m);
+    if (!m && AR.pronto && n.max && (type === "rock" || type.startsWith("min_")) && arOcupado(this.g, x, z, n.r * 0.5, n.y)) n.amt = 0, n.regenT = 8;
     return n;
   }
   /** Sorteia o que nasce em cada quadrado de 4 m do pedaço. */
@@ -39562,9 +39548,9 @@ class ILMundo {
       if (t || inc > 1 || u2 > Math.min(0.72, td * fill * 0.9)) continue;
       const e2 = b === 1 ? "palmeira" : b === 2 || b === 3 ? a2 < 0.24 ? "emergente" : a2 < 0.82 ? "tropical" : "palmeira" : "tropical";
       if (this.limpo(x, z, 0.45)) continue;
-      c.deco.push(this.no(c, 512 + k, "tree", x, z, { style: e2, s: 0.8 + b2 * 0.6, h: treeHeight(e2, () => d2), ry: Math.floor(d2 * 4) * Math.PI / 2, r: e2 === "emergente" ? 1.1 : 0.45, amt: 1, max: 1, deco: true }));
+      if (arNova(((c.ix + 16) * 32 + c.iz + 16) * 1024 + 512 + k, u2 > Math.min(0.72, td * AR.matoV * 0.9))) continue;
+      c.deco.push(this.no(c, 512 + k, "tree", x, z, { style: e2, s: 0.8 + b2 * 0.6, h: treeHeight(e2, () => d2), ry: Math.floor(d2 * 4) * Math.PI / 2, r: e2 === "emergente" ? 1.1 : 0.45, deco: true }));
     }
-    for (const n of c.deco) if (this.mud.has(n.id) && n.amt >= 1) n.amt = 1;
     for (const l of [c.nodes, c.deco]) for (const n of l) n.col = w.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: ilSolido(n) });
   }
   /** Plantinhas do chão. */
@@ -39582,6 +39568,7 @@ class ILMundo {
       if (y < IL.MAR + 0.7 || p > (b === 7 ? y < 18 ? 0.5 : 0 : b === 4 || b === 5 ? 0.55 : b === 6 ? 0.4 : 1) || hf.slope(x, z) > 0.9) continue;
       if (hf.sites.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.85) || b === 4 && y > 60 && ilRioAlto(x, z)[0] < 1) continue;
       const mata = ilFb(x * 0.03 + 7, z * 0.03) > 0.46 && ilCampo(x, z) < 0.4, key = mata ? roll < 0.55 ? "g_fern" : roll < 0.95 ? "g_grass" : "g_flower" : roll < 0.84 ? "g_grass" : roll < 0.92 ? "g_flower" : roll < 0.97 ? "g_flower2" : "g_fern";
+      if (lvOcupa(x, z, 0.2) || arOcupado(this.g, x, z, 0.35, y)) continue;
       V.q.setFromAxisAngle(V.up, g);
       V.fixo = c;
       V.put(c, key, new Matrix4().compose(V.v.set(x, y - 0.03, z), V.q, V.s.setScalar(s)), new Color().setScalar(t));
@@ -39613,13 +39600,15 @@ class ILMundo {
     c.capim = true;
   }
   guarda(n) {
-    if (n.amt < n.max) this.mud.set(n.id, [Math.round(n.amt * 10) / 10, Math.round(n.amt < 1 && !n.regenT ? 2 * IL_DIA : n.regenT), Math.round(this.agora())]);
+    // árvore cortada fica anotada no ramo [arvores], para sempre
+    if (n.amt < n.max && !(n.type === "tree" && n.amt < 1)) this.mud.set(n.id, [Math.round(n.amt * 10) / 10, Math.round(n.regenT > 0 ? n.regenT : RES_INFO[n.type].regen), Math.round(this.agora())]);
     else this.mud.delete(n.id);
   }
   tira(k, c) {
     const V = this.veg, fora = new Set(c.nodes), fd = new Set(c.deco);
     for (const l of [c.nodes, c.deco]) for (const n of l) {
       this.guarda(n);
+      if (n.type === "tree") arSai(n);
       this.w.spatial.remove(n.col);
       V.slots.delete(n);
     }
@@ -39693,7 +39682,8 @@ class ILMundo {
     for (const c of this.ped.values()) for (const l of [c.nodes, c.deco]) for (const n of l) this.guarda(n);
     for (const n of this.cav?.nodes ?? []) this.guarda(n);
     const t = this.agora(), m = [];
-    for (const [id, v] of this.mud) if (t - v[2] < 5 * IL_DIA) m.push([id, ...v]);
+    for (const [id, v] of this.mud) if (t - v[2] < Math.max(v[1], 300) + 60) m.push([id, ...v]);
+      else this.mud.delete(id);
     return m.slice(-6e3);
   }
 }
@@ -39760,7 +39750,7 @@ Object.assign(ILMundo.prototype, {
   /** Um grupo de bichos em volta de (x, z), menos os que já foram domados ou caçados há pouco. */
   grupo(L, sp, b, x, z, key, gid, r) {
     const { hf, w } = this, m = this.mortos.get(key);
-    if (m !== void 0 && this.agora() - m < 2 * IL_DIA) return;
+    if (m !== void 0 && this.agora() - m < IL_CACA) return;
     const q = sp.groupMin + Math.floor(r() * (sp.groupMax - sp.groupMin + 1)) - (this.levados.get(key) ?? 0);
     for (let i = 0; i < q; i++) {
       let ox = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6, oz = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6;
@@ -39847,7 +39837,7 @@ Object.assign(ILMundo.prototype, {
     for (const [id, sala, q] of [["morcego_vampiro", "ferro", 5], ["tarantula", "ferro", 3], ["escorpiao", "ferro", 2], ["morcego_vampiro", "lago", 4], ["escorpiao", "lago", 3], ["surucucu", "lago", 1], ["tarantula", "cristal", 3], ["escorpiao", "cristal", 3], ["morcego_vampiro", "cristal", 3], ["lagarto_fogo", "lava", 1], ["escorpiao", "lava", 3]]) {
       const sp = SPECIES[id], h = N[sala], key = "cav:" + id + sala, m = this.mortos.get(key);
       gid++;
-      if (m && this.agora() - m < 2 * IL_DIA) continue;
+      if (m && this.agora() - m < IL_CACA) continue;
       for (let i = 0; i < q; i++) for (let t = 0; t < 30; t++) {
         const a = r() * TAU, d = Math.sqrt(r()) * h.r * 0.85, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d;
         const b = ilCtx(hf, x, h.y + 1, z, () => {
@@ -40238,8 +40228,10 @@ RAMOS.on("init", (g) => {
   const dry = !!g.Q.dry, sc = g.gfx.scene, p = g.player;
   ILC.faz();
   const m = IL.mundo = new ILMundo(g);
-  for (const [id, a, r, t] of s?.mud ?? []) m.mud.set(id, [a, r, t]);
-  for (const [k, t] of s?.mortos ?? []) m.mortos.set(k, t);
+  // até a versão 1 o dia tinha 600 s: as marcas de tempo esticam junto
+  const kT = (s?.v ?? 2) < 2 ? IL_DIA / 600 : 1;
+  for (const [id, a, r, t] of s?.mud ?? []) m.mud.set(id, [a, Math.min(r, IL_DIA), Math.round(t * kT)]);
+  for (const [k, t] of s?.mortos ?? []) m.mortos.set(k, t * kT);
   for (const [k, n] of s?.levados ?? []) m.levados.set(k, n);
   for (const q of [...s?.limpos ?? [], ...IL.limposCedo ?? []]) if (!m.limpos.some((o) => o[0] === q[0] && o[1] === q[1] && o[2] >= q[2])) m.limpos.push(q);
   IL.limposCedo = null;
@@ -40423,7 +40415,7 @@ RAMOS.on("salva", (o, g) => {
   const m = IL.mundo, w = g.world;
   if (!w.hf.ilha || !m) return;
   const t = m.agora();
-  o.ilha = { v: 1, y: Math.round(g.player.y * 100) / 100, mud: m.salva(), limpos: m.limpos.slice(-3e3), mortos: [...m.mortos].filter(([, v]) => t - v < 2 * IL_DIA), levados: [...m.levados], pb: w.pbs.map((b, i) => b.ilCav ? i : -1).filter((i) => i >= 0) };
+  o.ilha = { v: 2, y: Math.round(g.player.y * 100) / 100, mud: m.salva(), limpos: m.limpos.slice(-3e3), mortos: [...m.mortos].filter(([, v]) => t - v < IL_CACA), levados: [...m.levados], pb: w.pbs.map((b, i) => b.ilCav ? i : -1).filter((i) => i >= 0) };
 });
 {
   const ser = Game.prototype.serialize;
@@ -41038,16 +41030,16 @@ function MMmodelo(id) {
 /* ---------- rochas de minério ---------- */
 /* [pedra, pedra escura, veio, veio claro, jeito] */
 const MM_ROCHA = {
-  ferro: [8017989, 6176819, 13132842, 15112264, "veio"],
+  ferro: [0x9a705c, 0x7e5a48, 13132842, 15112264, "veio"],
   cobre: [8553090, 6447714, 14248762, 4892816, "veio"],
-  estanho: [7169395, 5524572, 13226454, 15660788, "veio"],
-  carvao: [8026746, 6381921, 1579036, 3289654, "veio"],
+  estanho: [0x868090, 0x6a6476, 13226454, 15660788, "veio"],
+  carvao: [0x8c8c8c, 0x757373, 0x2b2b33, 0x474751, "veio"],
   ouro: [9078382, 6972498, 15778343, 16771450, "veio"],
-  titanio: [4933202, 3551550, 10467523, 14215423, "veio"],
+  titanio: [0x6d6880, 0x565268, 10467523, 14215423, "veio"],
   enxofre: [8221284, 6248518, 15128906, 16774253, "crosta"],
   salitre: [8551278, 6709329, 15395034, 16777215, "crosta"],
-  obsidiana: [4010834, 3286337, 5982070, 11573468, "lasca"],
-  cristal: [5261413, 3813697, 9072880, 13285631, "cristal"]
+  obsidiana: [0x5f5080, 0x54457a, 0x7a66a8, 11573468, "lasca"],
+  cristal: [0x6e6690, 0x564c74, 9072880, 13285631, "cristal"]
 };
 /** Só o cristal (cor clara e azulada) brilha no escuro; a pedra em volta não. */
 function MMbrilho() {
@@ -42364,8 +42356,8 @@ const DM_MAX = 20;
 const DM_DIETA = {
   carne: ["carne_crua", "peixe"],
   peixe: ["peixe", "carne_crua"],
-  planta: ["capim", "folhas", "milho", "frutas"],
-  fruta: ["frutas", "milho", "folhas", "castanha", "rapadura"],
+  planta: ["capim", "folhas", "milho", "cenoura", "abobora", "frutas"],
+  fruta: ["frutas", "milho", "abobora", "cenoura", "folhas", "castanha", "rapadura"],
   cavalo: ["milho", "cana", "rapadura", "capim"],
   inseto: ["insetos", "isca_minhoca", "ovo"],
   ovo: ["ovo", "insetos", "carne_crua", "frutas"]
@@ -43745,7 +43737,9 @@ const AN_METAL = { bronze: [13208126, 10513192], ferro: [12041410, 8620180], aco
 const AN_ITENS = {
   espada_bronze: ["espada", "bronze"], espada_aco: ["espada", "aco"],
   picareta_bronze: ["picareta", "bronze"], picareta_ferro: ["picareta", "ferro"], picareta_aco: ["picareta", "aco"], picareta_titanio: ["picareta", "titanio"],
-  machado_ferro: ["machado", "ferro"], besta: ["besta"], espingarda: ["espingarda"], rifle: ["rifle"]
+  machado_ferro: ["machado", "ferro"], besta: ["besta"], espingarda: ["espingarda"], rifle: ["rifle"],
+  muda_tropical: ["muda", "tropical"], muda_emergente: ["muda", "emergente"], muda_palmeira: ["muda", "palmeira"], muda_araucaria: ["muda", "tropical"],
+  semente_cenoura: ["semente", 0xf0812c], semente_batata: ["semente", 0xe2b878], semente_mandioca: ["semente", 0x9c6e3e], semente_milho: ["semente", 0xf2c62e], semente_abobora: ["semente", 0xfff3d6]
 };
 /** família de movimento de cada item da mão */
 function anFamilia(id) {
@@ -43760,7 +43754,7 @@ const AN_PEGA = {
   porrete: [[0, 0.1, 0], [0, -0.07, 0]], machado: [[0, 0.16, 0], [0, -0.05, 0]], picareta: [[0, 0.16, 0], [0, -0.05, 0]],
   lanca: [[0, 0, 0], [0, 0.5, 0]], espada: [[0, 0, 0], null], faca: [[0, 0, 0], null], tocha: [[0, 0, 0], null], punho: [[0, 0, 0], null],
   besta: [[0, -0.06, -0.02], [0, -0.05, 0.24]], espingarda: [[0, -0.06, -0.02], [0, -0.03, 0.27]], rifle: [[0, -0.06, -0.02], [0, -0.05, 0.25]],
-  zarabatana: [[0, -0.12, 0], [0, 0.1, 0]]
+  zarabatana: [[0, -0.12, 0], [0, 0.1, 0]], muda: [[0, 0, 0], null], semente: [[0, 0, 0], null]
 };
 function anModelo(g, id) {
   const f = AN_ITENS[id], wood = mat(PAL.woodDark), rope = mat(PAL.rope), leather = mat(5913122);
@@ -43807,6 +43801,13 @@ function anModelo(g, id) {
     }
   } else if (k === "machado") {
     g.add(box$1(wood, 0.045, 0.66, 0.045, 0, 0.21, 0), box$1(m2, 0.07, 0.12, 0.09, 0, 0.45, 0), box$1(m1, 0.04, 0.15, 0.1, 0, 0.45, 0.08), box$1(m1, 0.03, 0.23, 0.06, 0, 0.45, 0.15), box$1(m2, 0.05, 0.08, 0.06, 0, 0.45, -0.065));
+  } else if (k === "muda") {
+    const p = mesh(plMuda(m), plMat(), 0, -0.02, 0.05);
+    p.scale.setScalar(0.62);
+    g.add(p);
+  } else if (k === "semente") {
+    /* saquinho aberto, com a cor da cultura aparecendo em cima */
+    g.add(box$1(mat(13215088), 0.15, 0.14, 0.13, 0, -0.04, 0.06), box$1(mat(8016688), 0.12, 0.025, 0.1, 0, 0.04, 0.06), box$1(mat(15517846), 0.17, 0.035, 0.15, 0, 0.07, 0.06), box$1(mat(m), 0.12, 0.03, 0.1, 0, 0.085, 0.06));
   } else if (k === "besta") {
     g.add(box$1(wood, 0.06, 0.075, 0.66, 0, 0, 0.12), box$1(wood, 0.055, 0.13, 0.12, 0, -0.03, -0.26), box$1(wood, 0.045, 0.12, 0.05, 0, -0.07, -0.02), box$1(mat(7302769), 0.07, 0.05, 0.06, 0, 0.03, 0.02));
     const aco = mat(8620180);
@@ -45439,14 +45440,16 @@ const ajMesa = (g, id, ...prova) => AJ.est.f.has(id) || !!g.ms?.tem?.(id) || pro
 /* [id, ícone, título, como fazer, já fez?] na ordem do jogo */
 const AJ_PASSOS = [
   ["ferramentas", "machado", "Faça machado e picareta de pedra", "Junte madeira, pedra e fibra. Aba Fabricar.", (g) => ajTem(g, "machado", "machado_ferro") && ajTem(g, "picareta", "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
+  ["muda", "muda_tropical", "Plante uma muda de árvore", "6 batidas derrubam uma árvore: ela solta 2 mudas e não volta sozinha. Mais uma batida tira o toco. Com a muda na mão, E no chão planta. Cresce em 24 min.", (g) => AJ.est.f.has("plantou_muda")],
   ["bancada", "mesa:bancada", "Construa a bancada", "10 madeiras, 5 pedras e 5 fibras. Aba Construir.", (g) => ajMesa(g, "bancada", "bau")],
+  ["roca", "semente_cenoura", "Faça sua roça", "Semente vem de arbusto, folhagem e da banca da vila. Na mão, E no chão planta (segurar planta em fila). Pé verde: E duas vezes arranca e devolve a semente. Batata e mandioca pedem fogueira.", (g) => AJ.est.f.has("colheu_roca")],
   ["flecheiro", "zarabatana", "Tenha uma zarabatana ou um arco", "Saem na mesa do flecheiro: 15 madeiras, 6 cordas e 5 ossos.", (g) => ajTem(g, "zarabatana", "arco", "besta")],
   ["sono", "dardo_sono", "Faça munição de sono", "Colha cipó-do-sono na mata fechada e leve ao flecheiro.", (g) => ajTem(g, "dardo_sono", "flecha_sono", "cartucho_sono")],
   ["domar", "cipo_sono", "Dome uma capivara", "Atire até ela dormir, depois dê capim. Qualquer bicho vale.", () => AJ.est.d > 0],
   ["sela", "sela", "Faça uma sela", "Na selaria. De couro: cavalo e anta. Leve: pônei, cervo e ema. De carga: búfalo. Reforçada: onça e jacaré.", (g) => ajTem(g, "sela", "sela_leve", "sela_carga", "sela_reforcada", "arreio_agua")],
   ["montar", "sela_leve", "Monte no seu bicho", "Domado e com a sela certa. Boto e peixe-boi usam arreio de água.", (g) => !!(g.mec?.mount && !g.mec.mount.bravo && !g.mec.mount.rodeo)],
   ["forno", "tijolo", "Asse tijolos no forno de argila", "Barro vem da beira do rio.", (g) => ajTem(g, "tijolo")],
-  ["cobre", "minerio_cobre", "Ache cobre e estanho", "Rochas com veios na serra. Leve a picareta.", (g) => ajTem(g, "lingote_bronze") || ajTem(g, "minerio_cobre") && ajTem(g, "minerio_estanho")],
+  ["cobre", "minerio_cobre", "Ache cobre e estanho", "Rochas com veios na serra. Leve a picareta. Minério e pedra voltam no mesmo lugar em 24 min (um dia de jogo).", (g) => ajTem(g, "lingote_bronze") || ajTem(g, "minerio_cobre") && ajTem(g, "minerio_estanho")],
   ["bronze", "lingote_bronze", "Derreta bronze na forja", "3 de cobre e 1 de estanho, com carvão ou madeira.", (g) => ajTem(g, "lingote_bronze")],
   ["pic_bronze", "picareta_bronze", "Faça a picareta de bronze", "Sai na bigorna. Só ela quebra ferro.", (g) => ajTem(g, "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
   ["ferro", "lingote_ferro", "Derreta ferro", "Quanto mais longe da praia, mais ferro.", (g) => ajTem(g, "lingote_ferro")],
@@ -45480,6 +45483,8 @@ RAMOS.on("salva", (o) => {
   if (AJ.est) o.ajudante = { ok: [...AJ.est.ok], f: [...AJ.est.f], d: AJ.est.d };
 });
 RAMOS.on("fabricou", (id) => AJ.est?.f.add(id));
+RAMOS.on("plantou", () => AJ.est?.f.add("plantou_muda"));
+RAMOS.on("colheu", () => AJ.est?.f.add("colheu_roca"));
 RAMOS.on("domou", () => AJ.est && AJ.est.d++);
 RAMOS.on("tick", (dt, g) => {
   if ((AJ.t -= dt) > 0 || !AJ.est) return;
@@ -45511,7 +45516,7 @@ RAMOS.on("tick", (dt, g) => {
 
 /* ---------- textos de ajuda ---------- */
 {
-  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"]];
+  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"], ["E com muda ou semente", "plantar no chão"]];
   const poe = (m) => m.root.querySelector(".keys")?.insertAdjacentHTML("beforeend", novas.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join(""));
   const main = Menus.prototype.main, pause = Menus.prototype.pause;
   const toque = (m) => {
@@ -45658,15 +45663,6 @@ function coCopa(k) {
   const min = k.startsWith("c_palm") ? 1 : 3;
   return voxMesh([...C.values()].filter((e) => e.n >= min).map((e) => e.c), t * 2, [-0.5, 0, -0.5]);
 }
-{
-  /* árvore derrubada some inteira: antes sobrava uma placa ou um toco preto no chão */
-  const tm = ilVeg0.prototype.treeMats;
-  ilVeg0.prototype.treeMats = function(n) {
-    const r = tm.call(this, n);
-    if (n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
-    return r;
-  };
-}
 RAMOS.on("init", (g) => {
   const hf = g.world.hf, V = g.veg, Q = g.Q;
   if (!hf.ilha) {
@@ -45724,8 +45720,1609 @@ RAMOS.on("init", (g) => {
 Object.assign(FV2_LOOK.cavalo_pantaneiro.variants.rosilho.look, { base: 9267290, spot: 11439498 });
 /* ==== fim [coordenador] ==== */
 
+/* ==== [plantas] ==== */
+/* Só aparência: plantas das cinco culturas, terra arada, mudas, tocos, plantas de colher da ilha, ícones e as roças das vilas.
+   Tudo é geometria com cor por vértice e um material só (plMat), pronta para InstancedMesh e para bake(). */
+const PL_CULTURAS = ["cenoura", "batata", "mandioca", "milho", "abobora"];
+/** Altura do camalhão de plCanteiro: as plantas nascem em y = 0 (chão) e já contam com essa terra em volta. */
+const PL_TERRA = 0.09;
+const plMat = () => flatMat();
+
+/** Montador de peças: caixa afinada, folha dobrada (vista dos dois lados), anel e fruto de gomos. */
+class PLMonta {
+  P = [];
+  N = [];
+  C = [];
+  y0 = 0;
+  cor(c, k = 1) {
+    const o = new Color(c);
+    return [o.r * k, o.g * k, o.b * k];
+  }
+  tri(a, b, c, ca, cb, cc, n) {
+    if (!n) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const l = Math.hypot(...n) || 1, y = n[1] / l + 0.4, k = Math.hypot(n[0] / l, y, n[2] / l) || 1;
+      // luz puxada um pouco para cima: o lado da sombra continua com cor
+      n = [n[0] / l / k, y / k, n[2] / l / k];
+    }
+    for (const p of [a, b, c]) this.P.push(p[0], p[1] + this.y0, p[2]), this.N.push(...n);
+    this.C.push(...ca, ...cb, ...cc);
+  }
+  quad(a, b, c, d, ca, cb = ca, cc = ca, cd = ca, n) {
+    this.tri(a, b, c, ca, cb, cc, n);
+    this.tri(a, c, d, ca, cc, cd, n);
+  }
+  /** Caixa de pé em (x,y,z). o: t = largura do topo, ct = cor do topo, incl/dir = tombo, gira, tampa = false tira o topo. */
+  caixa(w, h, d, x, y, z, cor, o = {}) {
+    const t = o.t ?? 1, cb = this.cor(cor), ct = o.ct === undefined ? cb : this.cor(o.ct), i = o.incl ?? 0, dr = o.dir ?? 0, gr = (o.gira ?? 0) - dr;
+    const pt = (sx, sy, sz) => {
+      const k = sy ? t : 1, px = sx * w / 2 * k, pz = sz * d / 2 * k, py = sy * h;
+      const ax = px * Math.cos(gr) + pz * Math.sin(gr), az = -px * Math.sin(gr) + pz * Math.cos(gr);
+      const by = py * Math.cos(i) - az * Math.sin(i), bz = py * Math.sin(i) + az * Math.cos(i);
+      return [x + ax * Math.cos(dr) + bz * Math.sin(dr), y + by, z - ax * Math.sin(dr) + bz * Math.cos(dr)];
+    };
+    const L = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+    for (let k = 0; k < 4; k++) {
+      const [a, b] = L[k], [c, e] = L[(k + 1) % 4];
+      this.quad(pt(a, 0, b), pt(c, 0, e), pt(c, 1, e), pt(a, 1, b), cb, cb, ct, ct);
+    }
+    if (o.tampa !== false) this.quad(pt(-1, 1, 1), pt(1, 1, 1), pt(1, 1, -1), pt(-1, 1, -1), o.ctampa === undefined ? ct : this.cor(o.ctampa));
+    if (o.fundo) this.quad(pt(-1, 0, -1), pt(1, 0, -1), pt(1, 0, 1), pt(-1, 0, 1), cb);
+    return pt(0, 1, 0);
+  }
+  /** Folha: fita que sai de (x,y,z) para o lado dir, subindo `sobe` e caindo `cai` rad até a ponta. L = [fração, largura]. Devolve a ponta. */
+  folha(c, w, x, y, z, dir, sobe, cai, cor, ponta = cor, L = [[0, 0.35], [0.45, 1], [1, 0]]) {
+    const cs = Math.cos(dir), sn = Math.sin(dir), c0 = this.cor(cor, 0.8), c1 = this.cor(ponta, 0.8);
+    let f = 0, px = 0, py = 0, ant = null;
+    for (const [q, lw] of L) {
+      const a = sobe - cai * (f + q) / 2, dl = (q - f) * c;
+      px += Math.cos(a) * dl;
+      py += Math.sin(a) * dl;
+      f = q;
+      const m = c0.map((v, i) => v + (c1[i] - v) * q), hw = w * lw / 2;
+      const e = [x + sn * px + cs * hw, y + py, z + cs * px - sn * hw], d = [x + sn * px - cs * hw, y + py, z + cs * px + sn * hw];
+      if (ant) {
+        // normal puxada para cima nas duas faces: a folha nunca fica preta por baixo
+        const nh = -Math.sin(a) * 0.55, n = [sn * nh, Math.cos(a) * 0.55 + 0.6, cs * nh], l = Math.hypot(...n);
+        n.forEach((v, i) => n[i] = v / l);
+        const [E, D, M, W] = ant;
+        // onde a largura é 0 (base ou ponta) basta um triângulo de cada lado
+        if (lw) this.tri(E, e, d, M, m, m, n), this.tri(d, e, E, m, m, M, n);
+        if (W) this.tri(E, d, D, M, m, M, n), this.tri(D, d, E, M, m, M, n);
+      }
+      ant = [e, d, m, lw];
+    }
+    return [x + sn * px, y + py, z + cs * px];
+  }
+  /** Fruto redondo de gomos: `n` gomos, sulco mais escuro. */
+  gomos(r, h, x, y, z, n, cor, sulco) {
+    const A = this.cor(cor), S = this.cor(sulco), M = n * 2, an = [[0.62, 0], [1, 0.35], [0.93, 0.74], [0.42, 1]];
+    const p = (i, j) => {
+      const a = i % M / M * TAU, k = r * an[j][0] * (i % 2 ? 0.8 : 1);
+      return [x + Math.sin(a) * k, y + an[j][1] * h, z + Math.cos(a) * k];
+    };
+    for (let i = 0; i < M; i++) {
+      const a = i % 2 ? S : A, b = i % 2 ? A : S;
+      for (let j = 0; j < 3; j++) this.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), a, b, b, a);
+      this.tri(p(i, 3), p(i + 1, 3), [x, y + h * 0.9, z], a, b, S);
+    }
+  }
+  fim() {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(this.P, 3));
+    g.setAttribute("normal", new Float32BufferAttribute(this.N, 3));
+    g.setAttribute("uv", new Float32BufferAttribute(new Float32Array(this.P.length / 3 * 2), 2));
+    g.setAttribute("color", new Float32BufferAttribute(this.C, 3));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/** Par de folhinhas de broto. */
+const plBroto = (m, x, z, k, cor, ponta, dir = 0.4) => {
+  m.caixa(0.03 * k, 0.1 * k, 0.03 * k, x, -0.02, z, 0x86c456, { tampa: false });
+  for (const s of [0, Math.PI]) m.folha(0.17 * k, 0.09 * k, x, 0.07 * k, z, dir + s, 0.85, 0.7, 0x6cb84a, 0xb4e06c);
+};
+
+const PL_DESENHO = {
+  cenoura(m, e, r) {
+    const V = 5089076, C = 10146908;
+    const pes = [[-0.24, -0.2], [0.22, -0.24], [0, 0.24]];
+    if (e === 0) return pes.forEach(([x, z], i) => plBroto(m, x, z, 0.85, V, C, i * 1.3));
+    const k = [0, 0.55, 0.85, 1][e];
+    pes.forEach(([x, z], i) => {
+      const q = k * (0.93 + r() * 0.14), y = e === 3 ? 0.15 : e === 2 ? 0.03 : 0;
+      if (e === 3) {
+        m.caixa(0.15, 0.13, 0.15, x, -0.02, z, 16086802, { t: 1.12, ct: 16748070, gira: i, tampa: false });
+        m.caixa(0.168, 0.045, 0.168, x, 0.11, z, 16748070, { t: 0.55, ct: 15235600, gira: i });
+      } else if (e === 2) m.caixa(0.1, 0.04, 0.1, x, 0, z, 16086802, { t: 0.7, gira: i });
+      for (let j = 0; j < 4; j++) {
+        // cada rama é uma pena: talo fino com folíolos dos dois lados
+        const d = i * 0.9 + j * TAU / 4 + r() * 0.4, sb = 1.25 - r() * 0.3, c = 0.46 * q;
+        for (const [f, w] of [[0.36, 0.17], [0.55, 0.2], [0.76, 0.17], [0.96, 0.13]]) {
+          const px = Math.cos(sb - f * 0.35) * c * f, py = Math.sin(sb - f * 0.35) * c * f;
+          const X = x + Math.sin(d) * px, Z = z + Math.cos(d) * px;
+          for (const s of f < 0.9 ? [-1, 1] : [0]) m.folha(w * q, 0.1 * q, X, y + py, Z, d + s * 1.05, 0.75, 0.6, V, C, [[0, 1], [1, 0]]);
+        }
+        m.folha(c, 0.028, x, y, z, d, sb, 0.7, V, C, [[0, 1], [1, 0.8]]);
+      }
+    });
+  },
+  batata(m, e, r) {
+    const V = 4295988, C = 8240728;
+    if (e === 0) return [[-0.13, 0.05], [0.14, -0.06]].forEach(([x, z], i) => plBroto(m, x, z, 1.05, V, C, i * 1.5));
+    const k = [0, 0.55, 1, 0.95][e], n = [0, 8, 17, 16][e];
+    for (let i = 0; i < n; i++) {
+      // folhas largas em camadas: as de baixo deitadas, as de cima em pé
+      const f = i / n, d = i * 2.4, a = (0.04 + 0.3 * f) * k, R = 0.14 * (1 - f) * k;
+      m.folha((0.34 - 0.1 * f) * k, 0.25 * k, Math.sin(d) * R, 0.02 + a, Math.cos(d) * R, d, 0.35 + f * 0.85, 0.75, i % 3 ? V : 5150784, C, [[0, 0.35], [0.55, 1], [1, 0]]);
+    }
+    if (e >= 2) for (let i = 0; i < (e === 2 ? 4 : 2); i++) {
+      const d = 0.6 + i * 1.7, x = Math.sin(d) * 0.13, z = Math.cos(d) * 0.13, y = 0.42 + r() * 0.05;
+      m.caixa(0.02, 0.14, 0.02, x, y - 0.1, z, C, { tampa: false });
+      m.caixa(0.1, 0.035, 0.1, x, y + 0.03, z, 0xf6e6ff, { t: 1.2, gira: i });
+      m.caixa(0.04, 0.035, 0.04, x, y + 0.065, z, 16762938);
+    }
+    if (e === 3) [[0.35, 0.13, 0.13], [-0.25, 0.32, 0.12], [0.1, 0.4, 0.105], [-0.36, -0.16, 0.12]].forEach(([x, z, s], i) => {
+      m.caixa(s * 1.35, s * 0.5, s, x, -0.02, z, 0xa86c34, { t: 1.12, gira: i * 1.3, tampa: false, ct: 0xc98d4a });
+      m.caixa(s * 1.51, s * 0.45, s * 1.12, x, -0.02 + s * 0.5, z, 0xc98d4a, { t: 0.55, gira: i * 1.3, ct: 0xdca760 });
+    });
+  },
+  mandioca(m, e, r) {
+    const V = 4164410, C = 8372826, T = 0x9c6e3e, T2 = 0xb98d56;
+    const mao = (x, y, z, d, k, dedos = 5) => {
+      // pecíolo avermelhado e dedos abertos na ponta
+      const p = m.folha(0.2 * k, 0.026, x, y, z, d, 0.55, 0.5, 13196872, 13196872, [[0, 1], [1, 1]]);
+      for (let i = 0; i < dedos; i++) {
+        const a = (i - (dedos - 1) / 2) * 0.62;
+        m.folha((0.3 - Math.abs(a) * 0.06) * k, 0.105 * k, p[0], p[1], p[2], d + a, 0.2, 0.75, V, C, [[0, 0], [0.55, 1], [1, 0]]);
+      }
+    };
+    if (e === 0) {
+      m.caixa(0.05, 0.16, 0.05, 0, -0.02, 0, T, { incl: 0.25, ct: T2 });
+      return plBroto(m, 0.05, 0.05, 0.95, V, C);
+    }
+    const alt = [0, 0.38, 0.85, 1.25][e], nf = [0, 5, 7, 9][e], k = [0, 0.8, 1.05, 1.25][e];
+    const a = m.caixa(0.06, alt * 0.55, 0.06, 0, -0.04, 0, T, { incl: 0.07, dir: 1, t: 0.85, ct: T2, tampa: false });
+    const pts = [];
+    if (e > 1) {
+      pts.push(m.caixa(0.05, alt * 0.5, 0.05, ...a, T2, { incl: 0.3, dir: 1.2, t: 0.7, ct: 10206792 }));
+      pts.push(m.caixa(0.05, alt * 0.4, 0.05, ...a, T2, { incl: 0.42, dir: 4.3, t: 0.7, ct: 10206792 }));
+    } else pts.push(m.caixa(0.05, alt * 0.45, 0.05, ...a, T2, { t: 0.7, ct: 10206792 }));
+    for (let i = 0; i < nf; i++) {
+      const p = pts[i % pts.length], nv = Math.floor(i / pts.length);
+      mao(p[0], p[1] - nv * 0.09 * k, p[2], i * 2.4 + r() * 0.3, k * (1 - 0.04 * nv));
+    }
+    if (e === 3) for (const [d, c] of [[0.5, 0.36], [2.6, 0.3], [4.6, 0.34]]) {
+      // raízes compridas deitadas saindo do pé
+      m.caixa(0.1, c, 0.1, Math.sin(d) * 0.05, 0.025, Math.cos(d) * 0.05, 11896400, { incl: 1.45, dir: d, t: 0.6, ct: 14462825, ctampa: 0xffdf9c });
+    }
+  },
+  milho(m, e, r) {
+    const V = 5150260, C = 10148929;
+    const pes = e === 0 ? [[-0.16, 0.05], [0.16, -0.05]] : [[-0.17, 0.08], [0.18, -0.1]];
+    pes.forEach(([x, z], i) => {
+      if (e === 0) {
+        for (let j = 0; j < 3; j++) m.folha(0.27, 0.08, x, -0.01, z, i + j * TAU / 3, 1.3, 0.8, 0x6cb84a, C);
+        return;
+      }
+      const alt = [0, 0.55, 1.35, 1.7][e] * (i ? 0.93 : 1), nf = [0, 4, 6, 6][e], cf = [0, 0.42, 0.62, 0.64][e], d0 = i * 0.8 + 0.5;
+      m.caixa(0.07, alt, 0.07, x, -0.03, z, 6856506, { t: 0.55, ct: 10148929, tampa: false });
+      for (let j = 0; j < nf; j++) {
+        const f = (j + 0.6) / nf;
+        m.folha(cf * (1 - 0.3 * Math.abs(f - 0.45)), 0.13, x, alt * f * 0.92, z, d0 + j * Math.PI + r() * 0.5, 1.05, 1.9, V, C, [[0, 0.5], [0.45, 1], [1, 0]]);
+      }
+      if (e >= 2) for (let j = 0; j < 4; j++) m.folha(e === 3 ? 0.27 : 0.2, 0.035, x, alt - 0.05, z, j * TAU / 4 + i, j ? 1.15 : 1.5, 0.5, 14205050, 15915913, [[0, 0.6], [1, 1]]);
+      if (e === 3) {
+        // espiga: palha aberta embaixo, grão amarelo em cima, cabelo na ponta
+        for (const [h, d] of i ? [[0.75, d0 + 1.4]] : [[0.7, d0 + 1.7], [0.92, d0 - 1.4]]) {
+          const X = x + Math.sin(d) * 0.05, Z = z + Math.cos(d) * 0.05;
+          const p = m.caixa(0.1, 0.1, 0.1, X, h, Z, 9356362, { incl: 0.35, dir: d, t: 1.25, ct: 12574814, tampa: false });
+          m.caixa(0.115, 0.2, 0.115, p[0], p[1] - 0.03, p[2], 0xffc928, { incl: 0.35, dir: d, t: 0.55, ct: 0xffe066, ctampa: 13135418 });
+        }
+      }
+    });
+  },
+  abobora(m, e, r) {
+    const V = 4755766, C = 8241750;
+    const folhona = (x, z, h, k, d) => {
+      m.caixa(0.022, h, 0.022, x, -0.01, z, C, { tampa: false });
+      const c0 = m.cor(C, 0.8), c1 = m.cor(V, 0.85), M = 10, b = [];
+      for (let i = 0; i < M; i++) {
+        // folha redonda de cinco pontas, um pouco em concha
+        const a = d + i / M * TAU, R = 0.17 * k * (i % 2 ? 0.8 : 1.08) * (i ? 1 : 0.45);
+        b.push([x + Math.sin(a) * R, h + (i % 2 ? 0.03 : -0.01) + Math.cos(a - d) * -0.03, z + Math.cos(a) * R]);
+      }
+      const n = [Math.sin(d) * 0.12, 0.98, Math.cos(d) * 0.12], o = [x, h - 0.01, z];
+      for (let i = 0; i < M; i++) {
+        const p = b[i], q = b[(i + 1) % M];
+        m.tri(o, p, q, c0, c1, c1, n);
+        if (i % 2) m.tri(o, q, p, c0, c1, c1, n);
+      }
+    };
+    if (e === 0) return plBroto(m, 0, 0, 1.5, V, C);
+    const F = [[0, 0, 0.26, 1], [0.27, 0.1, 0.2, 0.95], [-0.2, 0.22, 0.19, 0.95], [-0.27, -0.17, 0.2, 1], [0.12, -0.3, 0.18, 0.95], [0.36, -0.2, 0.14, 0.8], [-0.05, 0.4, 0.14, 0.8]];
+    const n = [0, 3, 7, 7][e], k = [0, 0.8, 1.05, 0.95][e];
+    if (e > 1) for (const d of [0.9, 2.7, 5.4, 4]) m.folha(0.44, 0.03, 0, 0.03, 0, d, 0.05, 0.1, C, V, [[0, 1], [1, 0.7]]);
+    for (let i = 0; i < n; i++) if (e < 3 || (i !== 1 && i !== 2 && i !== 6)) folhona(F[i][0] * (e === 1 ? 0.65 : 1), F[i][1] * (e === 1 ? 0.65 : 1), F[i][2] * k, k * F[i][3], i * 2.1);
+    if (e === 2) for (const [x, z] of [[0.17, 0.27], [-0.36, 0.05], [0.28, -0.08]]) {
+      for (let j = 0; j < 4; j++) m.folha(0.12, 0.09, x, 0.16, z, j * TAU / 4, 0.9, 0.5, 16748544, 16765498, [[0, 0.4], [1, 0.9]]);
+      m.caixa(0.02, 0.16, 0.02, x, 0, z, C, { tampa: false });
+    }
+    if (e === 3) {
+      m.gomos(0.21, 0.27, 0.23, -0.02, 0.2, 6, 16748068, 13919762);
+      m.caixa(0.05, 0.09, 0.05, 0.23, 0.22, 0.2, 7311162, { t: 0.7, incl: 0.3, dir: 2 });
+      m.gomos(0.145, 0.19, -0.25, -0.02, 0.24, 4, 16752444, 14182936);
+      m.caixa(0.035, 0.07, 0.035, -0.25, 0.15, 0.24, 7311162, { t: 0.7, incl: 0.3, dir: 5 });
+    }
+  }
+};
+
+const PL_CACHE = /* @__PURE__ */ new Map();
+const plGuarda = (k, faz) => {
+  let g = PL_CACHE.get(k);
+  if (!g) {
+    const m = new PLMonta();
+    faz(m);
+    PL_CACHE.set(k, g = m.fim());
+  }
+  return g;
+};
+/** Planta da cultura `id` no estágio 0 (broto) a 3 (madura). Metros, origem no chão, cabe em 1 x 1 m. */
+function plGeo(id, est) {
+  const i = Math.max(0, PL_CULTURAS.indexOf(id)), e = clamp(Math.round(est) || 0, 0, 3);
+  return plGuarda("p" + i + e, (m) => {
+    m.y0 = PL_TERRA;
+    PL_DESENHO[PL_CULTURAS[i]](m, e, makeRng(97 + i * 13 + e));
+  });
+}
+/** Terra arada com camalhões ao longo de z. `larg`/`comp` só mudam nas roças das vilas. */
+const plTerra = (m, larg, comp, n, saia) => {
+  const A = m.cor(0x91623c), B = m.cor(0x6c462b), S = m.cor(0x91623c), P = [], pas = larg / n;
+  P.push([-larg / 2, 0.015, B]);
+  for (let i = 0; i < n; i++) {
+    const x = -larg / 2 + (i + 0.5) * pas;
+    P.push([x - pas * 0.24, PL_TERRA, A], [x + pas * 0.24, PL_TERRA, A], [x + pas * 0.5, 0.015, B]);
+  }
+  const z = comp / 2;
+  for (let i = 1; i < P.length; i++) {
+    const [x0, y0, c0] = P[i - 1], [x1, y1, c1] = P[i];
+    m.quad([x0, y0, z], [x1, y1, z], [x1, y1, -z], [x0, y0, -z], c0, c1, c1, c0);
+    m.quad([x0, -saia, z], [x1, -saia, z], [x1, y1, z], [x0, y0, z], S);
+    m.quad([x1, -saia, -z], [x0, -saia, -z], [x0, y0, -z], [x1, y1, -z], S);
+  }
+  for (const s of [-1, 1]) {
+    const x = s * larg / 2, a = [x, -saia, -s * -z], b = [x, -saia, s * -z];
+    m.quad(a, b, [x, 0.015, s * -z], [x, 0.015, -s * -z], B);
+  }
+};
+function plCanteiro() {
+  return plGuarda("canteiro", (m) => plTerra(m, 0.98, 0.98, 3, 0.25));
+}
+/** Mudinha de árvore, uns 0,6 m. */
+function plMuda(estilo) {
+  return plGuarda("m" + estilo, (m) => {
+    m.caixa(0.34, 0.07, 0.34, 0, -0.02, 0, 9067570, { t: 0.55, ct: 10645054, gira: 0.4 });
+    if (estilo === "palmeira") {
+      m.caixa(0.09, 0.16, 0.09, 0, 0.03, 0, 10123854, { t: 0.7, ct: 11515728 });
+      for (let i = 0; i < 7; i++) m.folha(0.46, 0.11, 0, 0.17, 0, i * TAU / 7, i % 2 ? 1.25 : 0.95, 1.7, 5216820, 10146908, [[0, 0.3], [0.35, 1], [0.7, 0.8], [1, 0.1]]);
+      return;
+    }
+    const em = estilo === "emergente", h = em ? 0.42 : 0.3;
+    m.caixa(0.045, h, 0.045, 0, 0.03, 0, em ? 11575436 : 9264700, { t: 0.7, tampa: false });
+    if (em) {
+      // fina e alta, folhas compridas em dois andares e um tufo na ponta
+      for (let a = 0; a < 3; a++) for (let i = 0; i < 4; i++) m.folha(0.25 - a * 0.045, 0.1, 0, 0.2 + a * 0.12, 0, i * TAU / 4 + a * 0.8, 0.5 + a * 0.3, 0.7, 3643442, 7449165);
+    } else {
+      // copinha redonda de blocos, como a árvore grande
+      m.caixa(0.34, 0.19, 0.34, 0, 0.26, 0, 4760122, { t: 1.05, ct: 6730319, gira: 0.3, fundo: true });
+      m.caixa(0.22, 0.13, 0.22, 0.02, 0.45, -0.02, 6204492, { t: 0.9, ct: 9292389, gira: 0.7 });
+      m.caixa(0.15, 0.12, 0.15, 0.17, 0.22, 0.1, 5812041, { ct: 7914845, gira: 1, fundo: true });
+      m.caixa(0.14, 0.12, 0.14, -0.16, 0.33, -0.1, 5812041, { ct: 7914845, gira: 0.2, fundo: true });
+    }
+  });
+}
+/** Toco de 0,35 m com largura 1: quem usa escala x/z pela largura do tronco. */
+function plToco(estilo) {
+  return plGuarda("t" + estilo, (m) => {
+    const [casca, casca2] = estilo === "emergente" ? [0xb49a74, 0xcbb48e] : estilo === "palmeira" ? [0x9c7c50, 0xb8986a] : [0x94683e, 0xb0834f];
+    const pe = [[-0.56, 0.56], [0.56, 0.56], [0.56, -0.56], [-0.56, -0.56]], h = 0.35, a = m.cor(casca), b = m.cor(casca2), c = m.cor(casca, 0.8);
+    const an = (k, y) => pe.map(([x, z]) => [x * k, y, z * k]);
+    const f = an(1, -0.25), d = an(1, 0.03), t = an(0.893, h);
+    // topo num plano só, em anéis claros (sem faces sobrepostas, não pisca de longe)
+    const cl = [casca2, 0xeccb90, 0xc9995a, 0xf0d29a, 0xcf9f60, 0xf4dcaa].map((v) => m.cor(v)), ks = [0.893, 0.77, 0.62, 0.5, 0.33, 0.2, 0];
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      m.quad(f[i], f[j], d[j], d[i], c, c, a, a);
+      m.quad(d[i], d[j], t[j], t[i], a, a, b, b);
+      for (let q = 0; q < 6; q++) {
+        const o = an(ks[q], h), n = an(ks[q + 1], h);
+        if (q < 5) m.quad(o[i], o[j], n[j], n[i], cl[q]);
+        else m.tri(o[i], o[j], [0, h, 0], cl[q], cl[q], cl[q]);
+      }
+    }
+    // raízes aparentes, para não parecer um caixote
+    [0.35, 1.9, 3.5, 5.1].forEach((d2) => m.caixa(0.24, 0.34, 0.2, Math.sin(d2) * 0.42, 0.1, Math.cos(d2) * 0.42, casca, { incl: 1.75, dir: d2, t: 0.45, ct: casca, gira: d2 }));
+  });
+}
+
+/* Plantas e montinhos de colher da ilha: claros de todo lado, para nunca parecerem uma coisa preta no chão. */
+const PL_CHAO = {
+  /* touceira baixa de folhas largas */
+  folhagem(m) {
+    const V = 0x4a9c34, C = 0x8ccc50;
+    for (let i = 0; i < 7; i++) m.folha(0.8, 0.34, 0, 0.02, 0, i * TAU / 7, 0.75, 1.15, V, C, [[0, 0.25], [0.5, 1], [1, 0]]);
+    for (let i = 0; i < 6; i++) m.folha(0.66, 0.3, 0, 0.05, 0, i * TAU / 6 + 0.4, 1.2, 0.95, 0x55a83c, 0xa4dc60, [[0, 0.25], [0.55, 1], [1, 0]]);
+  },
+  /* hastes verdes que se enrolam, com cachos de flor roxa */
+  cipo_sono(m) {
+    for (let i = 0; i < 6; i++) {
+      const d = i * TAU / 6 + 0.3, R = i % 2 ? 0.32 : 0.2, h = 0.62 + i % 3 * 0.2, x = Math.sin(d) * R, z = Math.cos(d) * R;
+      const a = m.caixa(0.075, h * 0.55, 0.075, x, -0.02, z, 0x4a8834, { incl: 0.28, dir: d + 1.2, t: 0.85, ct: 0x5fa845, tampa: false });
+      const b = m.caixa(0.065, h * 0.5, 0.065, ...a, 0x5fa845, { incl: 0.25, dir: d - 1.6, t: 0.8, ct: 0x79b956, tampa: false });
+      for (const s of [0.4, 2.6]) m.folha(0.3, 0.17, a[0], a[1] - 0.04, a[2], d + s, 0.5, 0.7, 0x5fa845, 0xa6dc80);
+      m.caixa(0.2, 0.15, 0.2, b[0], b[1] - 0.05, b[2], i % 2 ? 0x8458dc : 0x9a70ea, { t: 0.65, gira: i, ct: 0xc4a4fa, fundo: true });
+    }
+  },
+  /* ouriços abertos com as castanhas claras aparecendo, em cima de folhas secas */
+  castanha(m) {
+    for (let i = 0; i < 5; i++) m.folha(0.46, 0.2, Math.sin(i * 1.9) * 0.16, 0.03, Math.cos(i * 1.9) * 0.16, i * 1.25, 0.12, 0.2, 0xb88a4a, 0xdab26c);
+    [[0, 0, 0.32], [0.42, 0.16, 0.27], [-0.32, 0.36, 0.29], [0.24, -0.38, 0.26]].forEach(([x, z, w], i) => {
+      m.caixa(w * 0.8, w * 0.5, w * 0.8, x, 0, z, 0xa8743e, { t: 1.25, gira: i, ct: 0xbf8a50, ctampa: 0x8a5a30 });
+      for (let k = 0; k < 3; k++) m.caixa(w * 0.34, w * 0.3, w * 0.24, x + Math.sin(k * 2.1 + i) * w * 0.2, w * 0.38, z + Math.cos(k * 2.1 + i) * w * 0.2, 0xe0b47c, { t: 0.6, gira: k + i, ct: 0xfbe6bd });
+    });
+  },
+  /* cupinzeiro de barro */
+  cupim(m) {
+    const A = 0x9c6038, B = 0xb87e4c;
+    m.caixa(1.12, 0.75, 1.02, 0, -0.12, 0, A, { t: 0.8, ct: B, gira: 0.2 });
+    m.caixa(0.8, 0.62, 0.74, 0.04, 0.55, 0, A, { t: 0.72, ct: B, gira: 0.7 });
+    m.caixa(0.5, 0.55, 0.48, -0.02, 1.1, 0.03, A, { t: 0.5, ct: 0xc8915c, gira: 0.3 });
+    m.caixa(0.42, 0.62, 0.4, 0.42, 0, 0.3, A, { t: 0.55, ct: B, gira: 1 });
+    for (const [x, y, z] of [[0.13, 0.22, 0.5], [-0.2, 0.72, 0.3], [0.3, 0.8, 0.24]]) m.caixa(0.11, 0.11, 0.08, x, y, z, 0x7a4a2a);
+  }
+};
+const plChao = (id) => plGuarda("c" + id, PL_CHAO[id]);
+{
+  /* Troncos e arbustos do jogo original: o lado da sombra saía preto. Casca mais clara (a mesma do toco) e um mínimo de cor própria. */
+  const PL_CLARO = { t_tropical: [1.8, 0x2a1a0e], t_araucaria: [2.3, 0x2c1c12], t_palmeira: [1.35, 0x1c140c], bush: [1.45, 0x0e240a] };
+  const dk = ilVeg0.prototype.defineKinds;
+  ilVeg0.prototype.defineKinds = function() {
+    dk.call(this);
+    for (const [k, [c, e]] of Object.entries(PL_CLARO)) {
+      const m = this.kinds.get(k).mat;
+      m.color.multiplyScalar(c);
+      m.emissive.setHex(e);
+    }
+    /* capim, samambaia e flores: recebem a mesma luz do chão nas duas faces (de lado ficavam quase pretos) */
+    for (const [k, { geo, mat: m }] of this.kinds) if (k.startsWith("g_")) {
+      const n = geo.attributes.normal, vento = m.onBeforeCompile, chave = m.customProgramCacheKey();
+      for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+      m.onBeforeCompile = (sh) => {
+        vento(sh);
+        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+      };
+      m.customProgramCacheKey = () => chave + "luz";
+    }
+  };
+}
+
+/* ---------- roças das vilas (todos os mapas): plantas no lugar dos cones ---------- */
+let plSem = 0;
+function plRoca() {
+  const g = new Group(), r = makeRng(4099 + plSem * 7919), ini = Math.floor(r() * 5), nj = currentQuality().dry ? 5 : 6, pau = mat(PAL.wood), straw = mat(PAL.straw);
+  const N = 6, L = 7.2, terra = new PLMonta();
+  plTerra(terra, 7.4, 7.4, N, 0.3);
+  const solo = mesh(terra.fim(), plMat(), 0, 0.02, 0, false);
+  g.add(solo);
+  for (let i = 0; i < N; i++) {
+    // cada leira é uma cultura; a idade muda de leira para leira e um pouco dentro dela
+    const id = PL_CULTURAS[(ini + i) % 5], base = i % 3 === 1 ? 1.6 : 2.7;
+    for (let j = 0; j < nj; j++) {
+      const x = (i + 0.5) * (7.4 / N) - 3.7, z = (j + 0.5) * (L / nj) - L / 2;
+      const p = mesh(plGeo(id, Math.min(3, Math.round(base + r() * 0.8 - 0.3))), plMat(), x, 0.02, z);
+      p.rotation.y = Math.floor(r() * 4) * Math.PI / 2 + r() * 0.5;
+      p.scale.setScalar(0.95 + r() * 0.2);
+      g.add(p);
+    }
+  }
+  for (const [x, z] of [[-3.8, -3.8], [3.8, -3.8], [-3.8, 3.8], [3.8, 3.8]]) g.add(cyl(pau, 0.08, 1, x, 0.5, z, G.CYL6));
+  // espantalho
+  g.add(cyl(pau, 0.06, 2, 0, 1, 0, G.CYL6), box$1(pau, 1.2, 0.08, 0.08, 0, 1.5, 0), box$1(mat(PAL.cloth1), 0.5, 0.6, 0.25, 0, 1.4, 0), cyl(straw, 0.3, 0.2, 0, 2.1, 0));
+  return g;
+}
+const plModeloBase = villageModel;
+villageModel = function(kind, broken = 0) {
+  return kind === "roca" ? plRoca() : plModeloBase(kind, broken);
+};
+const plAddBase = VillageView.prototype.addBuilding;
+VillageView.prototype.addBuilding = function(b) {
+  plSem = Math.abs(Math.round(b.x * 3 + b.z * 7)) % 997;
+  return plAddBase.call(this, b);
+};
+
+/* ---------- ícones (32x32, no traço dos do ajudante) ---------- */
+{
+  const torrao = '<path d="M5 27c1-4 5-6 11-6s10 2 11 6c-6 2.500-16 2.500-22 0z" fill="#8a5c38"/><path d="M8 25c1.500-2 4-2.800 8-2.800s6 .6 8 2" stroke="#b98556" stroke-width="1.500" fill="none" stroke-linecap="round"/>';
+  /* saquinho de semente com o desenho da cultura na frente */
+  const saco = (f) => svg(`<path d="M8 10c-5 6-6 16-1 19h18c5-3 4-13-1-19z" fill="#c9a570"/><path d="M8 10c-5 6-6 16-1 19h4c-4-4-3-13 1-19z" fill="#e4c896"/><path d="M8 4l4 2 4-2.500L20 6l4-2-1.500 6h-13z" fill="#b08a54"/><rect x="8" y="8.500" width="16" height="2.800" rx="1.300" fill="#7a5330"/>${f}`);
+  const gr = (c, l, p) => p.map(([x, y, a]) => `<ellipse cx="${x}" cy="${y}" rx="2" ry="3" fill="${c}" transform="rotate(${a} ${x} ${y})"/><ellipse cx="${x - .6}" cy="${y - .8}" rx=".7" ry="1.200" fill="${l}" transform="rotate(${a} ${x} ${y})"/>`).join("");
+  const brasa = '<path d="M4 29h24" stroke="#7a5330" stroke-width="2.400" stroke-linecap="round"/><path d="M8 29c-1-2 1-3 1-5 2 1.500 2.500 3 2 5zM15 29c-1.500-2.500 1-3.500 1-6 2.500 2 3 4 2 6zM22 29c-1-2 1-3 1-5 2 1.500 2.500 3 2 5z" fill="#f08a2c"/>';
+  const vapor = '<path d="M10 7c-2-2 2-3 0-5M16 6c-2-2 2-3 0-5M22 7c-2-2 2-3 0-5" stroke="#f4efe2" stroke-width="1.500" fill="none" stroke-linecap="round"/>';
+  const cen = (c, l, e) => `<path d="M21 9c3 3 2 7-2 10L5 28.500c-1 .5-2-.5-1.500-1.500L13 13c2-4 5-6.500 8-4z" fill="${c}"/><path d="M14.500 13.500C17 10 19 9.500 20.500 10.500L6 26z" fill="${l}"/><path d="M12 16l3 2.500M9 20.500l2.500 2M17 17.500l2 1" stroke="${e}" stroke-width="1.400" stroke-linecap="round"/>`;
+  const rama = '<path d="M20 11c-1-4 0-7 2-10 2 3 2 6 0 10zM21 11c1-4 4-7 8-7.500-1 4-3.500 7-8 7.500zM21 12c3-1.500 6-1 9 1-3 1.700-6 1.500-9-1z" fill="#5fae3f"/><path d="M21 10.500l1-7M22 10.500l5-5" stroke="#a6dc80" stroke-width="1.200" stroke-linecap="round"/>';
+  const bat = (c, l, e) => `<path d="M12 9c5-2 9 0 10 4s-1 7-6 8-10 0-11-4 3-6.500 7-8z" fill="${c}"/><path d="M12 10.500c3-1.300 6-.8 7.500 1-4-.5-9 1-11.500 4.500-.5-2.500 1-4.300 4-5.500z" fill="${l}"/><path d="M18 17c5-1.500 9 0 10 3.500s-2 6.500-6 7.500-9-.5-9.500-4 2-6 5.500-7z" fill="${c}"/><path d="M18 18.500c3-1 6-.5 7.500 1.200-4-.4-8 1-10.500 4-.6-2.200.5-4.300 3-5.200z" fill="${l}"/><g fill="${e}"><circle cx="17" cy="16" r=".9"/><circle cx="11" cy="17.500" r=".9"/><circle cx="24" cy="23" r=".9"/><circle cx="19" cy="25" r=".9"/></g>`;
+  const mand = (c, l, e) => `<path d="M8 6c4-1 8 3 12 9 3 5 6 9 9 13-6-1-12-3-17-8S4 7 8 6z" fill="${c}"/><path d="M9 8c4 0 7 4 10.500 9-4-1-8-3.500-10-9z" fill="${l}"/><path d="M8 13l3-1M11 18l4-2.500M17 23l3-3" stroke="${e}" stroke-width="1.300" stroke-linecap="round"/><ellipse cx="7.500" cy="9" rx="3.200" ry="4.200" fill="#fff6e0" transform="rotate(-25 7.500 9)"/><ellipse cx="7.500" cy="9" rx="1" ry="1.500" fill="#d9c49a"/>`;
+  const esp = (c, l, e) => `<path d="M16 3c5 0 6.500 6 6.500 12S20 27 16 27s-6.500-6-6.500-12S11 3 16 3z" fill="${c}"/><path d="M13 5c-2 3-2.500 14 0 19" stroke="${l}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M10.500 9h11M9.600 13h12.800M9.600 17h12.800M10.500 21h11M14 4v22M18 4v22" stroke="${e}" stroke-width="1.100"/>`;
+  const abo = (c, l, e) => `<ellipse cx="8.500" cy="19" rx="6" ry="8" fill="${e}"/><ellipse cx="23.500" cy="19" rx="6" ry="8" fill="${e}"/><ellipse cx="12" cy="19" rx="5.500" ry="9" fill="${c}"/><ellipse cx="20" cy="19" rx="5.500" ry="9" fill="${c}"/><ellipse cx="16" cy="19" rx="4.500" ry="9.500" fill="${l}"/>`;
+  const cabinho = '<path d="M14.500 11c0-4 1-6 4-8l2 1.500c-2 1.500-3 3.500-2.500 6.500z" fill="#5f8a38"/><path d="M19 9c3-4 8-4 10-1-3 2.500-7 3-10 1z" fill="#6dbb4f"/>';
+  Object.assign(ICON, {
+    muda_tropical: svg(torrao + '<rect x="14.800" y="15" width="2.600" height="9" fill="#94683e"/><rect x="7" y="8" width="18" height="9" rx="1.500" fill="#4c9338"/><rect x="10" y="3" width="11" height="7" rx="1.500" fill="#6dbb4f"/><rect x="7" y="8" width="18" height="2.500" rx="1.200" fill="#86cf62"/><rect x="10" y="3" width="11" height="2.200" rx="1.100" fill="#a6dc80"/>'),
+    muda_emergente: svg(torrao + '<rect x="14.900" y="4" width="2.200" height="20" fill="#b49a74"/><path d="M16 20c-4 0-8-1-10-5 5-1 8 1 10 5zM16 20c4 0 8-1 10-5-5-1-8 1-10 5zM16 13c-3 0-6-1-7.500-4.500C12 8 15 9.500 16 13zM16 13c3 0 6-1 7.500-4.500C20 8 17 9.500 16 13zM16 7c-2-2-2-4 0-6 2 2 2 4 0 6z" fill="#4c9338"/><path d="M8 16l7 3.500M24 16l-7 3.500M10.500 9.500l5 3M21.500 9.500l-5 3" stroke="#a6dc80" stroke-width="1.100" stroke-linecap="round"/>'),
+    muda_palmeira: svg(torrao + '<path d="M13.500 24l1-8h3l1 8z" fill="#9c7c50"/><path d="M16 17C13 10 8 7 2 9c4 1 9 4 14 8zM16 17c3-7 8-10 14-8-4 1-9 4-14 8zM16 17C11 14 6 14 3 19c5-2 9-2 13-2zM16 17c5-3 10-3 13 2-5-2-9-2-13-2zM16 17c-3-6-3-11 0-16 3 5 3 10 0 16z" fill="#5cab45"/><path d="M16 15V4M14 14C11 10 8 9 5 9M18 14c3-4 6-5 9-5" stroke="#b4e08a" stroke-width="1.200" fill="none" stroke-linecap="round"/>'),
+    semente_cenoura: saco('<g transform="translate(6 11) scale(.62)">' + cen("#f0812c", "#ffab5e", "#b9541a") + rama + "</g>"),
+    semente_batata: saco('<g transform="translate(5.500 9.500) scale(.62)">' + bat("#c08a4c", "#e2b878", "#7d5528") + "</g>"),
+    semente_mandioca: saco('<g transform="translate(5.500 10.500) scale(.62)">' + mand("#8f5c30", "#b9824e", "#5e3a1c") + "</g>"),
+    semente_milho: saco(gr("#f2c62e", "#fff0a0", [[12, 17, -20], [19, 16, 25], [15.500, 22, 5], [21.500, 23, -30], [10, 24, 30]])),
+    semente_abobora: saco(gr("#fff3d6", "#ffffff", [[12, 17, -20], [19, 16, 25], [15.500, 22, 5], [21.500, 23, -30], [10, 24, 30]]) + '<circle cx="24" cy="25" r="5" fill="#f0812c"/><path d="M24 20.500v9M21.500 21.500c-1 2.500-1 5 0 7M26.500 21.500c1 2.500 1 5 0 7" stroke="#b9541a" stroke-width="1" fill="none"/><path d="M24 20.500l1.500-2.500" stroke="#5f8a38" stroke-width="1.800"/>'),
+    cenoura: svg(cen("#f0812c", "#ffab5e", "#b9541a") + rama),
+    batata: svg(bat("#c08a4c", "#e2b878", "#7d5528")),
+    mandioca: svg(mand("#8f5c30", "#b9824e", "#5e3a1c")),
+    milho: svg(esp("#f0c232", "#ffe88a", "#c08f1c") + '<path d="M16 30C9 28 6 21 7 12c4 4 7 10 9 18zM16 30c7-2 10-9 9-18-4 4-7 10-9 18z" fill="#6dbb4f"/><path d="M15 28c-3-4-5-8-7-13M17 28c3-4 5-8 7-13" stroke="#b4e08a" stroke-width="1.200" fill="none" stroke-linecap="round"/>'),
+    abobora: svg(abo("#f0812c", "#ffa04c", "#cf6118") + cabinho),
+    cenoura_assada: svg(vapor + '<g transform="translate(3 5) scale(.78)">' + cen("#cf6a20", "#f0a050", "#6e3517") + "</g>" + brasa),
+    batata_assada: svg(vapor + '<g transform="translate(3 3) scale(.8)">' + bat("#a0622c", "#d29a4c", "#5e3a1c") + '<path d="M9 13l8 4" stroke="#fff0b4" stroke-width="2.600" stroke-linecap="round"/></g>' + brasa),
+    mandioca_assada: svg(vapor + '<path d="M4 18l15-10 4 4L8 23zM11 22l15-9 3 4-14 8z" fill="#eebf5c"/><path d="M4 18l15-10 1 1L5.500 20zM11 22l15-9 1 1.300-15 9z" fill="#ffe6a0"/><path d="M10 17l2 2M15 13.500l2 2M18 20.500l2 2M22 17.500l2 2" stroke="#a8641e" stroke-width="1.500" stroke-linecap="round"/>' + brasa),
+    milho_assado: svg(vapor + '<g transform="translate(29 1) rotate(68) scale(.86)">' + esp("#d99a28", "#ffd870", "#8a5418") + '<path d="M12 10h2M18 14h2M12 18h2M17 21h2" stroke="#5e3414" stroke-width="2"/></g>' + brasa),
+    abobora_assada: svg(vapor + '<path d="M3 13c3 8 8 11 13 11s10-3 13-11c-3 3-7 4-13 4S6 16 3 13z" fill="#cf6118"/><path d="M5 13.500C8 19 12 21 16 21s8-2 11-7.500c-3 2-7 3-11 3s-8-1-11-3z" fill="#ffb04c"/><path d="M10 17.500l1 2M16 18.500v2M22 17.500l-1 2" stroke="#a8541e" stroke-width="1.500" stroke-linecap="round"/>' + brasa)
+  });
+}
+/* ==== fim [plantas] ==== */
+
+/* ==== [arvores] ==== */
+/* Árvores que se cortam de verdade: 6 batidas, tomba, fica o toco, solta 2 mudas e NÃO volta sozinha.
+ * Mudas que se plantam e crescem em um dia de jogo (24 min). Volta de pedras e minérios.
+ * Estado de uma árvore com amt < 1:  n.toco = 1 (só o toco)  |  n.arT = quando foi plantada (crescendo)  |  nenhum dos dois (o chão está limpo). */
+const AR_CRESCE = DAY_LEN;
+/** até aqui (fração do crescimento) aparece a mudinha; depois, a árvore de verdade em miniatura */
+const AR_BROTO = 0.22;
+const AR_SOLIDA = 0.4;
+const AR_EST = ["tropical", "emergente", "palmeira", "araucaria"];
+const AR_LARG = { tropical: 0.8, emergente: 1.4, palmeira: 0.45, araucaria: 0.6 };
+RES_INFO.tree.regen = RES_INFO.rock.regen = DAY_LEN;
+for (const [st, nome, cor, desc] of [
+  ["tropical", "Muda de árvore", "#5fa845", "Árvore comum da mata."],
+  ["emergente", "Muda de árvore gigante", "#3f8a3a", "Vira uma árvore de até 20 m. Deixe espaço em volta."],
+  ["palmeira", "Muda de palmeira", "#7cbf4a", "Cresce até na areia."],
+  ["araucaria", "Muda de araucária", "#3c7a4a", "O pinheiro da serra."]
+]) {
+  const id = "muda_" + st;
+  ITEMS[id] ??= { id, name: nome, stack: 50, color: cor, kind: "recurso", value: 2, desc: desc + " Com ela na mão, E no chão planta. Cresce em um dia de jogo (24 min)." };
+  ICON[id] ??= ICON.muda_tropical;
+}
+const AR = {
+  g: null,
+  /** árvores do mapa que mudaram: id -> 1 toco, 2 tirada, ou a hora em que o lenhador da vila replantou */
+  cort: /* @__PURE__ */ new Map(),
+  /** árvores plantadas pelo jogador */
+  plant: /* @__PURE__ */ new Set(),
+  cresc: /* @__PURE__ */ new Set(),
+  /** cortadas pela metade: fecham o corte depois de um dia */
+  ferida: /* @__PURE__ */ new Set(),
+  cel: /* @__PURE__ */ new Map(),
+  vila: false,
+  id: 1 << 22
+};
+const arAgora = (g = AR.g) => (g.day + g.t) * DAY_LEN;
+const arChao = (g, x, z) => g.world.hf.ilha ? g.world.hf.surf(x, z) : g.world.hf.H(x, z);
+
+/* ---------- construção por cima ---------- */
+/** Tem peça, mesa, fogueira ou cabana neste ponto? Conta o que está até `alto` metros acima do chão y. */
+function arOcupado(g, x, z, r, y, alto = 3) {
+  const w = g.world, bs = g.build?.bs ?? w.bs;
+  if (w.pbs.some((b) => Math.hypot(b.x - x, b.z - z) < PB[b.kind].r + r)) return true;
+  if (AR.g !== g || !AR.pronto) {
+    // durante a abertura as mesas ainda não estão no lugar: vale a lista de áreas limpas
+    if (IL.mundo?.g === g && IL.mundo.limpo(x, z, r - 0.5)) return true;
+  }
+  let hit = false;
+  bs?.queryCols(x - r, x + r, z - r, z + r, (c) => {
+    if (hit) return;
+    const q = bldClosest(c, x, z);
+    if (q[2] < r && bldBot(c, q[0], q[1]) < y + alto && bldTop(c, q[0], q[1]) > y - 0.6) hit = true;
+  });
+  return hit;
+}
+
+/* ---------- estado das árvores do mapa ---------- */
+function arMarca(n, v) {
+  if (!n.pl) AR.cort.set(n.id, v);
+  else if (v === 2) {
+    AR.plant.delete(n);
+    AR.g.world.spatial.remove(n.col);
+  }
+}
+/** Árvore do mapa entrando na partida (pedaço da ilha criado, ou mapa antigo aberto). m = marca antiga do ramo ilha. */
+function arEntra(n, m) {
+  let v = AR.cort.get(n.id);
+  if (n.type !== "tree") return void (v === 2 && arFora(n));
+  // salvamento de antes desta versão: a cortada volta inteira, menos onde já se construiu
+  if (v === void 0 && m && m[0] < 1) {
+    n.amt = n.max;
+    n.regenT = 0;
+    if (AR.g && arOcupado(AR.g, n.x, n.z, n.r + 0.5, n.y)) AR.cort.set(n.id, v = 2);
+  }
+  if (v === void 0) {
+    if (n.amt < n.max) AR.ferida.add(n);
+    return;
+  }
+  if (v > 2 && arAgora() - v >= AR_CRESCE) return void AR.cort.delete(n.id);
+  n.amt = 0;
+  n.regenT = 0;
+  if (v === 1) n.toco = 1;
+  else if (v > 2) arCresce(n, v);
+  if (v !== 2) arPoe(n);
+}
+/** Planta rasteira que ficou debaixo de uma construção: some de vez. Sem quantidade máxima, nada a faz rebrotar. */
+const AR_MATO = /* @__PURE__ */ new Set(["bush", "folhagem", "cipo_sono", "castanha", "clay"]);
+function arFora(n) {
+  n.amt = n.max = n.regenT = n.s = 0;
+  const V = AR.g.veg, c = n.c ?? V.chunkAt(n.x, n.z);
+  for (const q of V.slots.get(n) ?? []) {
+    const im = c.meshes.get(q.key);
+    if (!im) continue;
+    im.setMatrixAt(q.i, AR_V.m.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z));
+    im.instanceMatrix.needsUpdate = true;
+  }
+}
+/** Tira o capim desenhado em volta de (x, z), onde sai(x, z, y) disser. Os pedaços novos da ilha já nascem sem ele. */
+function arCapim(g, x, z, r, sai = (X, Z, Y) => arOcupado(g, X, Z, 0.35, Y)) {
+  for (const c of g.veg?.chunks.values() ?? []) {
+    if (Math.abs(c.cx - x) > 34 + r || Math.abs(c.cz - z) > 34 + r) continue;
+    for (const [k, im] of c.meshes) {
+      if (!k.startsWith("g_") && k !== "log") continue;
+      const a = im.instanceMatrix.array;
+      let mexeu = false;
+      for (let i = 0; i < im.count * 16; i += 16) {
+        if (!a[i + 5] || Math.abs(a[i + 12] - x) > r || Math.abs(a[i + 14] - z) > r || !sai(a[i + 12], a[i + 14], a[i + 13])) continue;
+        a.fill(0, i, i + 12);
+        mexeu = true;
+      }
+      if (mexeu) im.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+/** Árvore saindo (pedaço da ilha recolhido). O que mudou nela continua em AR.cort. */
+function arSai(n) {
+  AR.ferida.delete(n);
+  AR.cresc.delete(n);
+  arTira(n);
+}
+function arCresce(n, t0) {
+  n.arT = t0;
+  n.arH ??= n.h;
+  n.arR ??= n.r;
+  n.amt = 0;
+  AR.cresc.add(n);
+  arTam(n);
+}
+const arIdade = (n) => clamp((arAgora() - n.arT) / AR_CRESCE, 0, 1);
+/** tamanho (0 a 1) da árvore em miniatura */
+const arK = (n, q) => lerp$1(1.9 / (n.arH ?? n.h), 1, clamp((q - AR_BROTO) / (1 - AR_BROTO), 0, 1));
+/** Acerta altura e largura com a idade; devolve true quando ficou adulta. */
+function arTam(n) {
+  const q = arIdade(n), k = q < AR_BROTO ? 0.15 : arK(n, q);
+  n.h = n.arH * k;
+  n.r = n.arR * Math.max(0.35, k);
+  if (n.col) n.col.r = n.r;
+  if (q < 1) return false;
+  n.amt = n.max;
+  n.arT = void 0;
+  n.regenT = 0;
+  AR.cresc.delete(n);
+  if (!n.pl) {
+    AR.cort.delete(n.id);
+    arTira(n);
+    AR.g.world.changed.add(n);
+  } else arSuja(n);
+  return true;
+}
+
+/* ---------- cortar ---------- */
+function arDerruba(w, n) {
+  const g = AR.g;
+  n.regenT = 0;
+  AR.ferida.delete(n);
+  if (!g || g.world !== w) return;
+  arTombo(g, n);
+  if (AR.vila) {
+    // o lenhador da vila replanta no lugar
+    const t = arAgora();
+    arMarca(n, Math.max(3, t));
+    arCresce(n, t);
+    arPoe(n);
+    return;
+  }
+  n.toco = 1;
+  arMarca(n, 1);
+  arPoe(n);
+  arSuja(n);
+  arDaMuda(g, n, 2);
+  g.tip("ar_muda", "A árvore soltou 2 mudas. Com a muda na mão, E no chão planta: ela cresce em um dia (24 min). Mais uma batida tira o toco.");
+}
+function arDaMuda(g, n, q) {
+  const id = "muda_" + n.style, sobra = g.player.inv.add(id, q);
+  if (sobra < q) g.hud.float(g.gfx.camera, n.x, n.y + 2.9, n.z, `+${q - sobra} ${ITEMS[id].name}`, ITEMS[id].color);
+  if (sobra) g.hud.toast(`Inventário cheio: ${sobra > 1 ? sobra + " mudas ficaram" : "1 muda ficou"} para trás`, "b");
+  g.player.syncHeld();
+}
+/** Tira o toco ou a muda do chão. */
+function arLimpa(n) {
+  const natural = !n.pl;
+  n.toco = 0;
+  n.arT = void 0;
+  AR.cresc.delete(n);
+  if (natural && n.arH) n.h = n.arH, n.r = n.arR;
+  arTira(n);
+  arMarca(n, 2);
+  if (AR.alvo) AR.alvo.vez = 99;
+}
+{
+  const P = World.prototype, h0 = P.harvest, cd = P.clearDeco, tt = P.tallTreesNear;
+  P.harvest = function(n, k) {
+    const vivo = n.amt >= 1, q = h0.call(this, n, k);
+    if (n.type === "bush" || n.type === "clay") return q;
+    if (n.amt >= 1) {
+      n.regenT = RES_INFO[n.type].regen;
+      if (n.type === "tree") AR.ferida.add(n);
+    } else if (n.type === "tree" && vivo) arDerruba(this, n);
+    return q;
+  };
+  /** Construir em cima limpa árvores de paisagem, tocos, mudas e plantas rasteiras. */
+  P.clearDeco = function(x, z, r) {
+    const fora = cd.call(this, x, z, r), L = [];
+    if (AR.g?.world !== this) return fora;
+    for (const n of fora) AR.ferida.delete(n), arMarca(n, 2);
+    arCapim(AR.g, x, z, r + 1.2);
+    this.spatial.query(x, z, r + 2, (c) => {
+      const n = c.ref;
+      if (c.kind === "node" && AR_MATO.has(n.type) && n.max && !n.cav && !c.cav && arOcupado(AR.g, n.x, n.z, n.r * 0.6, n.y)) AR.cort.set(n.id, 2), arFora(n);
+      else if (c.kind === "node" && n.type === "tree" && (n.toco || n.arT !== void 0) && Math.hypot(c.x - x, c.z - z) < c.r + r + 0.5) L.push(n);
+    });
+    for (const n of L) {
+      if (n.arT !== void 0) arDaMuda(AR.g, n, 1);
+      arLimpa(n);
+    }
+    return fora;
+  };
+  P.tallTreesNear = function(x, z, r) {
+    return tt.call(this, x, z, r).filter((n) => n.amt >= 1);
+  };
+  /* Volta dos recursos (a cada ~1 s). Árvore cortada não volta. O tempo segue o relógio do jogo: dormir também conta. */
+  P.regen = function(dt) {
+    const g = AR.g?.world === this ? AR.g : null, t = g ? arAgora(g) : 0, d = g ? Math.max(dt, Math.min(DAY_LEN * 3, t - (AR.tR ?? t))) : dt, p = g?.player;
+    AR.tR = t;
+    const volta = (n) => {
+      n.regenT -= d;
+      if (n.regenT > 0) return;
+      // minério não brota em cima de gente nem dentro de construção: espera mais um pouco
+      if (n.amt < 1 && g && (Math.hypot(n.x - p.x, n.z - p.z) < n.r + 1 || arOcupado(g, n.x, n.z, n.r, n.y))) {
+        n.regenT = 8;
+        return;
+      }
+      n.amt = n.max;
+      n.regenT = 0;
+      this.changed.add(n);
+      return true;
+    };
+    for (const n of this.nodes) {
+      if (n.amt >= n.max || n.type === "tree") continue;
+      if (n.type === "bush" || n.type === "clay") {
+        const b = Math.ceil(n.amt);
+        n.amt = Math.min(n.max, n.amt + d * n.max / RES_INFO[n.type].regen);
+        if (Math.ceil(n.amt) !== b) this.changed.add(n);
+      } else volta(n);
+    }
+    for (const n of AR.ferida) if (n.amt < 1 || volta(n)) AR.ferida.delete(n);
+    for (const n of AR.cresc) {
+      // bicho domado que faz planta crescer desconta daqui
+      if (n.regenT < 0) {
+        n.arT += n.regenT;
+        if (!n.pl) AR.cort.set(n.id, Math.max(3, n.arT));
+        n.regenT = 0;
+      }
+      arTam(n);
+    }
+  };
+  /* dormir pula horas: conta para os recursos já, antes de o jogo salvar */
+  const nd = Game.prototype.newDay;
+  Game.prototype.newDay = function() {
+    nd.call(this);
+    if (AR.g === this) this.world.regen(0);
+  };
+  const gj = gatherJob;
+  gatherJob = function(...a) {
+    AR.vila = true;
+    try {
+      return gj(...a);
+    } finally {
+      AR.vila = false;
+    }
+  };
+  /* cortada: o modelo da árvore some inteiro; o toco é desenhado à parte */
+  const tm = ilVeg0.prototype.treeMats;
+  ilVeg0.prototype.treeMats = function(n) {
+    const r = tm.call(this, n);
+    if (n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z), r.crown.copy(r.trunk);
+    return r;
+  };
+}
+
+/* ---------- desenho: tocos, mudas e árvores plantadas, por quadrado de 64 m ---------- */
+const AR_V = { m: new Matrix4(), q: new Quaternion(), p: new Vector3(), s: new Vector3(), up: new Vector3(0, 1, 0), geo: {} };
+const arEstilo = (st) => st === "araucaria" ? "tropical" : st;
+function arPoe(n) {
+  const ix = Math.floor(n.x / 64), iz = Math.floor(n.z / 64), k = ix + "," + iz;
+  let c = AR.cel.get(k);
+  if (!c) {
+    c = { k, cx: ix * 64 + 32, cz: iz * 64 + 32, l: /* @__PURE__ */ new Set(), g: new Group(), im: /* @__PURE__ */ new Map(), t: 0 };
+    AR.raiz.add(c.g);
+    AR.cel.set(k, c);
+  }
+  c.l.add(n);
+  n.cel = c;
+  c.sujo = true;
+}
+const arSuja = (n) => n.cel && (n.cel.sujo = true);
+function arTira(n) {
+  if (!n.cel) return;
+  n.cel.l.delete(n);
+  n.cel.sujo = true;
+  n.cel = null;
+}
+/** Peças de uma árvore: chama poe(modelo, matriz, cor). */
+function arPecas(n, poe) {
+  const V = AR_V, st = n.style, w = st === "emergente" ? 1 : Math.min(1.25, n.s), H = n.arH ?? n.h;
+  V.q.setFromAxisAngle(V.up, n.ry);
+  if (n.toco) {
+    const L = AR_LARG[st] * w * 1.04;
+    return poe("s_" + arEstilo(st), V.m.compose(V.p.set(n.x, n.y - 0.02, n.z), V.q, V.s.set(L, clamp(L * 1.1, 0.7, 1.3), L)));
+  }
+  const q = n.arT === void 0 ? 1 : arIdade(n);
+  if (q < AR_BROTO) return poe("m_" + arEstilo(st), V.m.compose(V.p.set(n.x, n.y, n.z), V.q, V.s.setScalar(lerp$1(0.9, 2.1, q / AR_BROTO))));
+  const k = arK(n, q), cs = (st === "emergente" ? 0.9 + n.s * 0.15 : 0.75 + n.s * 0.3) * k;
+  poe("t_" + st, V.m.compose(V.p.set(n.x, n.y, n.z), V.q, V.s.set(w * k, H * k, w * k)));
+  poe("c_" + st + (AR.g.Q.dry ? 0 : n.id % 2), V.m.compose(V.p.set(n.x, n.y + (H - (st === "palmeira" ? 0.6 : 1)) * k, n.z), V.q, V.s.setScalar(cs)), n.cor ??= arCor(n));
+}
+function arCor(n) {
+  const r = makeRng(n.id * 13 + 3), k = 0.85 + r() * 0.25;
+  return new Color(k * (0.92 + r() * 0.16), k, k * (0.85 + r() * 0.2));
+}
+function arModelo(k) {
+  if (k[1] === "_" && (k[0] === "s" || k[0] === "m")) {
+    const geo = AR_V.geo[k] ??= k[0] === "s" ? plToco(k.slice(2)) : plMuda(k.slice(2));
+    return { geo, mat: plMat() };
+  }
+  return AR.g.veg.kinds.get(k);
+}
+function arMonta(c) {
+  const L = /* @__PURE__ */ new Map(), Q = AR.g.Q;
+  c.sujo = false;
+  c.t = 0;
+  c.cresce = false;
+  for (const n of c.l) {
+    if (n.arT !== void 0) c.cresce = true;
+    arPecas(n, (k, m, cor) => {
+      let l = L.get(k);
+      if (!l) L.set(k, l = []);
+      l.push(m.clone(), cor);
+    });
+  }
+  for (const [k, im] of c.im) if (!L.has(k)) im.visible = false, im.count = 0;
+  const branco = AR_V.branco ??= new Color(1, 1, 1);
+  for (const [k, l] of L) {
+    const N = l.length / 2;
+    let im = c.im.get(k);
+    if (!im || im.instanceMatrix.count < N) {
+      if (im) c.g.remove(im), im.dispose();
+      const d = arModelo(k);
+      im = new InstancedMesh(d.geo, d.mat, Math.max(4, Math.ceil(N * 1.5)));
+      im.receiveShadow = true;
+      // toco e mudinha não fazem sombra: não se nota e dobraria os triângulos
+      im.castShadow = !!Q.shadows && k[0] !== "s" && k[0] !== "m";
+      im.matrixAutoUpdate = false;
+      c.im.set(k, im);
+      c.g.add(im);
+    }
+    for (let i = 0; i < N; i++) {
+      im.setMatrixAt(i, l[i * 2]);
+      im.setColorAt(i, l[i * 2 + 1] ?? branco);
+    }
+    im.count = N;
+    im.visible = true;
+    im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+  }
+  arLonge(c, true);
+}
+/** De longe a copa usa o modelo simples do coordenador. */
+function arLonge(c, forca) {
+  const l = c.d > 88;
+  if (!forca && l === c.longe) return;
+  c.longe = l;
+  for (const [k, im] of c.im) if (CO_GEO[k]) im.geometry = l ? CO_GEO[k] : AR.g.veg.kinds.get(k).geo;
+}
+function arDesenha(g, dt) {
+  const p = g.player, far = g.Q.viewDist + 45, fora = !IL.dentro || IL.jogo !== g;
+  let uma = false;
+  for (const c of AR.cel.values()) {
+    c.t += dt;
+    c.d = Math.hypot(c.cx - p.x, c.cz - p.z);
+    const ve = fora && c.d < far;
+    if (c.g.visible !== ve) c.g.visible = ve;
+    if (!c.l.size) {
+      AR.raiz.remove(c.g);
+      for (const im of c.im.values()) im.dispose();
+      AR.cel.delete(c.k);
+      continue;
+    }
+    // mudança do jogador aparece na hora; crescimento, um quadrado por quadro a cada 4 s
+    if (ve && (c.sujo || c.cresce && c.t > 4 && !uma)) {
+      if (!c.sujo) uma = true;
+      arMonta(c);
+    }
+    if (ve) arLonge(c);
+  }
+}
+
+/* ---------- a árvore tombando ---------- */
+function arTombo(g, n) {
+  const p = g.player;
+  if (Math.hypot(n.x - p.x, n.z - p.z) > 70 || !g.veg?.kinds) return;
+  const T = AR.tombo ??= [], ant = T.find((q) => q.t < 0) ?? (T.length < 3 ? null : T.reduce((a, b) => a.t > b.t ? a : b));
+  const o = ant ?? { g: new Group(), m: [] };
+  if (!ant) {
+    T.push(o);
+    AR.raiz.add(o.g);
+  }
+  for (const m of o.m) o.g.remove(m), m.dispose();
+  o.m = [];
+  // peças na posição de uma árvore em pé, com a origem no pé do tronco
+  const e = { ...n, x: 0, y: 0, z: 0, h: n.arH ?? n.h, toco: 0, arT: void 0, cor: void 0 };
+  arPecas(e, (k, m, cor) => {
+    const d = arModelo(k), im = new InstancedMesh(d.geo, d.mat, 1);
+    im.setMatrixAt(0, m);
+    im.setColorAt(0, cor ?? new Color(1, 1, 1));
+    im.receiveShadow = true;
+    im.castShadow = !!g.Q.shadows;
+    im.frustumCulled = false;
+    o.m.push(im);
+    o.g.add(im);
+  });
+  // cai para longe de quem cortou
+  const a = AR.vila ? n.id % 7 : Math.atan2(n.x - p.x, n.z - p.z);
+  o.eixo = new Vector3(Math.cos(a), 0, -Math.sin(a));
+  o.t = 0;
+  o.x = n.x;
+  o.y = n.y;
+  o.z = n.z;
+  o.H = e.h;
+  o.dur = 0.9 + e.h * 0.035;
+  o.bateu = false;
+  o.g.visible = true;
+  o.g.scale.setScalar(1);
+  o.g.position.set(n.x, n.y + 0.3, n.z);
+  o.g.quaternion.identity();
+  if (!AR.vila) Sfx.noise(0.35, 0.09, 700, 0.8);
+}
+function arTombaTodas(g, dt) {
+  for (const o of AR.tombo ?? []) {
+    if (o.t < 0) continue;
+    o.t += dt;
+    const k = Math.min(1, o.t / o.dur);
+    o.g.quaternion.setFromAxisAngle(o.eixo, Math.PI / 2 * 0.97 * k ** 2.4);
+    if (k === 1 && !o.bateu) {
+      o.bateu = true;
+      if (Math.hypot(o.x - g.player.x, o.z - g.player.z) < 35) Sfx.noise(0.4, 0.14, 160, 0.7, "lowpass");
+    }
+    const f = o.t - o.dur - 0.5;
+    if (f > 0) {
+      // afunda no chão e some
+      o.g.position.y = o.y + 0.3 - f * f * 5;
+      if (f > 0.8) {
+        o.t = -1;
+        o.g.visible = false;
+      }
+    }
+  }
+}
+
+/* ---------- plantar ---------- */
+/** Árvore plantada nova. Tamanho e giro saem do lugar: o salvamento guarda só tipo, ponto e idade. */
+function arPlanta(g, st, x, z) {
+  const r = makeRng(((x * 2 + 8192) * 16384 + z * 2 + 8192) % 2147483647), s = 0.8 + r() * 0.6, h = treeHeight(st, r);
+  const n = { id: AR.id++, type: "tree", style: st, x, z, y: arChao(g, x, z), s, h, ry: Math.floor(r() * 4) * Math.PI / 2, amt: 0, max: RES_INFO.tree.max, regenT: 0, r: st === "emergente" ? 1.1 : 0.45, idx: 0, pl: true };
+  n.arH = n.h;
+  n.arR = n.r;
+  n.col = g.world.spatial.add({ x, z, r: n.r, kind: "node", ref: n, solid: () => n.amt >= 1 || n.arT !== void 0 && n.h > n.arH * AR_SOLIDA });
+  AR.plant.add(n);
+  return n;
+}
+/** Lugares onde nada se planta, nem árvore nem roça ("" = pode). */
+function arSolo(g, x, z) {
+  const hf = g.world.hf;
+  if (IL.jogo === g && IL.dentro) return "aqui não bate sol";
+  if (!hf.inside(x, z, 12)) return "muito perto da borda do mapa";
+  if (hf.sites.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + 4)) return "dentro das terras de uma vila";
+  if (hf.ilha && hf.lava(x, z) > 0.02) return "chão quente demais";
+  if (hf.ilha && hf.gr(hf.m.TR, x, z) < 1.8) return "no meio da trilha";
+  return "";
+}
+/** Por que não dá para plantar esta árvore aqui ("" = dá). */
+function arNaoPlanta(g, x, z, st) {
+  const w = g.world, hf = w.hf, y = arChao(g, x, z);
+  const solo = arSolo(g, x, z);
+  if (solo) return solo;
+  if (y < (hf.ilha ? hf.nivel(x, z) : w.cfg.water) + 0.3) return "terreno alagado";
+  if (Math.abs(y - g.player.y) > 1.6) return "longe demais do chão";
+  if (hf.slope(x, z) > 1) return "ladeira muito íngreme";
+  if (arOcupado(g, x, z, 0.8, y)) return "tem construção aqui";
+  if (lvOcupa(x, z, 0.7)) return "tem um canteiro aqui";
+  let q = "";
+  const folga = st === "emergente" ? 3 : 1.9;
+  w.spatial.query(x, z, 4, (c) => {
+    if (q) return;
+    const n = c.ref, d = Math.hypot(c.x - x, c.z - z);
+    if (c.kind === "node" && n.type === "tree") {
+      if (n.amt >= 1 || n.arT !== void 0) d < (n.style === "emergente" ? 3 : folga) && (q = "muito perto de outra árvore");
+      else if (n.toco && d < n.r + 0.6) q = "tire o toco antes";
+    } else if ((c.solid() || c.kind === "pb") && d < c.r + 0.6) q = "algo está no caminho";
+  });
+  return q;
+}
+/** Tem árvore, toco ou muda a menos de r deste ponto? (para o ramo lavoura) */
+function arOcupa(x, z, r) {
+  let q = false;
+  AR.g?.world.spatial.query(x, z, r + 1, (c) => {
+    const n = c.ref;
+    if (!q && c.kind === "node" && n.type === "tree" && (n.amt >= 1 || n.toco || n.arT !== void 0) && Math.hypot(c.x - x, c.z - z) < c.r + r) q = true;
+  });
+  return q;
+}
+const arNaMao = (g) => {
+  const h = g.player.heldItem;
+  return h && h.startsWith("muda_") && AR_EST.includes(h.slice(5)) ? h.slice(5) : null;
+};
+RAMOS.on("alvos", (consider, g) => {
+  const p = g.player, st = arNaMao(g);
+  if (g.mec?.mount) return;
+  g.world.spatial.query(p.x, p.z, 4, (c) => {
+    const n = c.ref;
+    if (c.kind !== "node" || n.type !== "tree" || n.amt >= 1) return;
+    if (n.toco) consider({ kind: "ar_toco", n }, n.x, n.z, n.r, 1.7);
+    else if (n.arT !== void 0 && !st) consider({ kind: "ar_muda", n }, n.x, n.z, Math.max(0.25, n.r), 1.4);
+  });
+  if (!st || p.swimming) return;
+  const x = Math.round((p.x + Math.sin(p.face) * 1.7) * 2) / 2, z = Math.round((p.z + Math.cos(p.face) * 1.7) * 2) / 2, T = AR.alvo ??= { kind: "ar_planta" };
+  if (T.x !== x || T.z !== z || T.st !== st || (T.vez = (T.vez ?? 0) + 1) > 10) Object.assign(T, { x, z, st, vez: 0, nao: arNaoPlanta(g, x, z, st) });
+  // olhando para a água, quem vale é beber
+  if (T.nao === "terreno alagado") return;
+  // raio negativo: qualquer outra coisa por perto ganha deste alvo
+  consider(T, x, z, -3, 6.5);
+}, 60);
+const arFalta = (n) => {
+  const s = (1 - arIdade(n)) * AR_CRESCE;
+  return s > 90 ? `faltam ${Math.ceil(s / 60)} min` : "falta pouco";
+};
+RAMOS.on("dica", (t, g) => {
+  const mut = (s) => ` <span style="color:var(--mut)">${s}</span>`;
+  if (t.kind === "ar_planta") {
+    const i = ITEMS["muda_" + t.st];
+    return t.nao ? `<span class="bad">Não dá: ${t.nao}</span>` : `<kbd>E</kbd>Plantar ${i.name.toLowerCase()}`;
+  }
+  if (t.kind === "ar_toco") return `<kbd>E</kbd>Arrancar o toco${mut("(+1 madeira)")}`;
+  if (t.kind === "ar_muda") return `<kbd>E</kbd>Arrancar a muda${mut(`· cresceu ${Math.floor(arIdade(t.n) * 100)}% · ${arFalta(t.n)}`)}`;
+}, 20);
+RAMOS.on("usa", (t, g) => {
+  const p = g.player;
+  if (t.kind === "ar_planta") {
+    p.action = 0.45;
+    p.actionKind = "work";
+    p.face = Math.atan2(t.x - p.x, t.z - p.z);
+    const nao = arNaoPlanta(g, t.x, t.z, t.st);
+    if (nao) {
+      g.hud.toast("Não dá para plantar: " + nao, "b");
+      return true;
+    }
+    p.inv.remove("muda_" + t.st, 1);
+    const n = arPlanta(g, t.st, t.x, t.z);
+    arCresce(n, arAgora(g));
+    arPoe(n);
+    t.vez = 99;
+    p.syncHeld();
+    Sfx.noise(0.18, 0.08, 420, 0.8);
+    g.hud.toast(`${ITEMS["muda_" + t.st].name} plantada: cresce em 24 minutos`, "g");
+    RAMOS.emit("plantou", n, g);
+    return true;
+  }
+  if (t.kind !== "ar_toco" && t.kind !== "ar_muda") return;
+  const n = t.n;
+  p.face = Math.atan2(n.x - p.x, n.z - p.z);
+  p.actionKind = "work";
+  if (t.kind === "ar_muda") {
+    p.action = 0.6;
+    if (n.arT === void 0) return true;
+    if (p.inv.room("muda_" + n.style) < 1) {
+      g.hud.toast("Inventário cheio", "b");
+      return true;
+    }
+    arLimpa(n);
+    arDaMuda(g, n, 1);
+    return true;
+  }
+  if (!n.toco) return true;
+  if (p.inv.room("madeira") < 1) {
+    p.action = 0.4;
+    g.hud.toast("Inventário cheio", "b");
+    return true;
+  }
+  const f = msFerr(p.heldItem);
+  p.action = f === "machado" ? 0.42 : 0.75;
+  if (f === "machado") {
+    RAMOS.emit("anim", { quem: "jogador", tipo: "machado", dur: p.action, alvo: n });
+    g.combat.wear(1);
+  }
+  arLimpa(n);
+  Sfx.noise(0.2, 0.1, 300, 0.8);
+  g.give("madeira", 1, new Vector3(n.x, n.y + 1.2, n.z));
+  return true;
+}, 20);
+{
+  /* clique de ataque não arranca a plantação sem querer: arrancar muda é só no E */
+  const pr = Combat.prototype.primary;
+  Combat.prototype.primary = function() {
+    const t = this.g.target;
+    if (t?.kind !== "ar_muda") return pr.call(this);
+    this.g.target = null;
+    pr.call(this);
+    this.g.target = t;
+  };
+}
+/** Mudinha transparente no lugar onde vai ser plantada. */
+function arFantasma(g) {
+  const t = g.target?.kind === "ar_planta" && !g.ghost && !g.build?.ghost ? g.target : null;
+  let f = AR.fant;
+  if (!t) {
+    if (f) f.visible = false;
+    return;
+  }
+  if (!f) {
+    f = AR.fant = new Mesh(arModelo("m_tropical").geo, g.ghostOk);
+    AR.raiz.add(f);
+  }
+  f.visible = true;
+  f.geometry = arModelo("m_" + arEstilo(t.st)).geo;
+  f.material = t.nao ? g.ghostBad : g.ghostOk;
+  f.position.set(t.x, arChao(g, t.x, t.z), t.z);
+}
+
+/* ---------- mudar o nível gráfico ---------- */
+/* Níveis mais altos têm mais árvores de enfeite. As que só existem no nível novo não podem aparecer numa clareira que o jogador já abriu:
+ * ao abrir num nível mais alto, os quadrados de 4 m vizinhos de cada corte ficam de sobreaviso até serem criados. */
+function arClareiras() {
+  const S = AR.susp;
+  for (const [id, v] of AR.cort) {
+    if (v > 2) continue;
+    const ped = Math.floor(id / 1024), k = id % 512, X = (ped >> 5) * 16 + k % 16, Z = ped % 32 * 16 + (k >> 4);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const x = X + a, z = Z + b;
+      if (x < 0 || z < 0 || x > 511 || z > 511) continue;
+      const q = ((x >> 4) * 32 + (z >> 4)) * 1024 + 512 + (z & 15) * 16 + (x & 15);
+      if (!AR.cort.has(q)) S.add(q);
+    }
+  }
+}
+/** Árvore de enfeite prestes a nascer. soAgora = não existia no nível gráfico de antes. Devolve true se ela não deve aparecer. */
+function arNova(id, soAgora) {
+  if (!AR.susp.delete(id) || !soAgora) return false;
+  AR.cort.set(id, 2);
+  return true;
+}
+
+/* ---------- salvar e abrir ---------- */
+/** Lista de números inteiros -> texto curto (diferenças em base 36). */
+const arCod = (l) => {
+  let a = 0;
+  return l.sort((x, y) => x - y).map((v) => {
+    const d = v - a;
+    a = v;
+    return d.toString(36);
+  }).join(".");
+};
+const arDec = (t) => {
+  let a = 0;
+  return t ? t.split(".").map((v) => a += parseInt(v, 36)) : [];
+};
+RAMOS.on("salva", (o, g) => {
+  if (AR.g !== g) return;
+  const L = { 1: [], 2: [] }, r = [], p = [];
+  for (const [id, v] of AR.cort) v > 2 ? arAgora(g) - v < AR_CRESCE && r.push(id, Math.round(v)) : L[v].push(id);
+  // plantadas: tipo, x e z em meios metros, batidas que faltam (0 toco, -1 crescendo), hora em que foi plantada
+  for (const n of AR.plant) p.push(AR_EST.indexOf(n.style), Math.round(n.x * 2), Math.round(n.z * 2), n.toco ? 0 : n.arT !== void 0 ? -1 : Math.floor(n.amt), n.arT !== void 0 ? Math.round(n.arT) : 0);
+  o.arvores = { v: 1, toco: arCod(L[1]), fora: arCod(L[2]), vila: r, plant: p, mato: [g.Q.forestFill, g.world.hf.ilha ? AR.matoV : g.world.deco.length] };
+  if (AR.susp.size) o.arvores.susp = arCod([...AR.susp]);
+});
+/* antes da ilha criar os pedaços: ela pergunta o estado de cada árvore */
+RAMOS.on("init", (g) => {
+  const s = g.ramosSave?.arvores;
+  Object.assign(AR, { g, cort: /* @__PURE__ */ new Map(), plant: /* @__PURE__ */ new Set(), cresc: /* @__PURE__ */ new Set(), ferida: /* @__PURE__ */ new Set(), cel: /* @__PURE__ */ new Map(), raiz: new Group(), id: 1 << 22, tR: null, alvo: null, fant: null, tombo: null, pronto: false, vila: false });
+  g.gfx.scene.add(AR.raiz);
+  for (const id of arDec(s?.toco)) AR.cort.set(id, 1);
+  for (const id of arDec(s?.fora)) AR.cort.set(id, 2);
+  for (let i = 0; i + 1 < (s?.vila?.length ?? 0); i += 2) AR.cort.set(s.vila[i], s.vila[i + 1]);
+  const [f0, f1] = s?.mato ?? [g.Q.forestFill, g.Q.forestFill], il = g.world.hf.ilha, sobe = g.Q.forestFill > f0;
+  AR.susp = new Set(arDec(s?.susp));
+  AR.matoV = il && AR.susp.size ? Math.min(f0, f1) : f0;
+  if (il && sobe) arClareiras();
+  const P = s?.plant ?? [];
+  for (let i = 0; i + 4 < P.length; i += 5) {
+    const n = arPlanta(g, AR_EST[P[i]] ?? "tropical", P[i + 1] / 2, P[i + 2] / 2);
+    if (P[i + 3] < 0) arCresce(n, P[i + 4]);
+    else if (P[i + 3] === 0) n.toco = 1;
+    else {
+      n.amt = P[i + 3];
+      if (n.amt < n.max) n.regenT = RES_INFO.tree.regen, AR.ferida.add(n);
+    }
+    arPoe(n);
+  }
+}, -10);
+/* depois de todos (mesas já no lugar) */
+RAMOS.on("init", (g) => {
+  const w = g.world, novo = !g.ramosSave?.arvores;
+  if (!w.hf.ilha) {
+    for (const b of [...w.pbs, ...g.build?.bs.pcs ?? []]) arCapim(g, b.x, b.z, 3);
+    // mapas antigos: as árvores já estão todas aí
+    const [f0, q0] = g.ramosSave?.arvores?.mato ?? [9, 0];
+    if (g.Q.forestFill > f0) {
+      const C = w.nodes.concat(w.deco).filter((n) => AR.cort.get(n.id) <= 2);
+      for (const n of w.deco.slice(q0)) if (C.some((c) => Math.hypot(c.x - n.x, c.z - n.z) < 9)) AR.cort.set(n.id, 2);
+    }
+    for (const n of w.deco) {
+      const tirada = n.amt < 1;
+      n.amt = n.max = RES_INFO.tree.max;
+      if (tirada || novo && arOcupado(g, n.x, n.z, n.r, n.y)) AR.cort.set(n.id, 2);
+      arEntra(n);
+      if (n.amt < 1) w.changed.add(n);
+    }
+    for (const n of w.nodes) {
+      if (n.type === "tree") {
+        const era = n.amt;
+        arEntra(n, era < 1 ? [0] : null);
+        if (era < n.max) w.changed.add(n), n.regenT = RES_INFO.tree.regen;
+      } else if (AR.cort.get(n.id) === 2) arFora(n);
+      else if (n.type === "rock" && n.amt < n.max && !(n.regenT > 0)) n.regenT = RES_INFO.rock.regen;
+    }
+  }
+  AR.pronto = true;
+  arDesenha(g, 0);
+}, 50);
+RAMOS.on("tick", (dt, g) => {
+  if (AR.g !== g) return;
+  arDesenha(g, dt);
+  arTombaTodas(g, dt);
+  arFantasma(g);
+});
+RAMOS.on("para", (g) => {
+  if (AR.g !== g) return;
+  for (const c of AR.cel.values()) for (const im of c.im.values()) im.dispose();
+  AR.raiz.removeFromParent();
+  AR.g = null;
+  AR.cort = /* @__PURE__ */ new Map();
+});
+/* ==== fim [arvores] ==== */
+
+/* ==== [lavoura] ==== */
+/* Plantação do jogador: semente na mão + E ara um canteiro de 1 m e planta. O crescimento sai do relógio do jogo (g.day + g.t, em dias),
+ * então vale longe, dormindo e depois de reabrir. O desenho das plantas é do ramo [plantas] (plGeo, plCanteiro, plMat). */
+/* id: tempo em dias de jogo; colhe e sementes = [mínimo, máximo]. A ordem vai no salvamento: cultura nova entra só no fim. */
+const LV_CULT = {
+  cenoura: { nome: "cenoura", dias: 0.5, colhe: [2, 3], sem: [1, 3] },
+  batata: { nome: "batata", dias: 0.75, colhe: [2, 4], sem: [1, 3] },
+  mandioca: { nome: "mandioca", dias: 1.5, colhe: [2, 4], sem: [1, 2] },
+  milho: { nome: "milho", dias: 1, colhe: [2, 3], sem: [1, 3] },
+  abobora: { nome: "abóbora", dias: 1.25, colhe: [1, 2], sem: [2, 3] }
+};
+const LV_IDS = Object.keys(LV_CULT), LV_VEM = [0.25, 0.6, 1];
+/* chance de semente por coleta */
+const LV_ACHA = { bush: 0.22, folhagem: 0.15 };
+const lvDaMao = (p) => {
+  const h = p.heldItem;
+  return h?.startsWith("semente_") && LV_CULT[h.slice(8)] ? h.slice(8) : null;
+};
+/* ---------- itens e venda nas vilas ---------- */
+{
+  const I = {
+    cenoura: ["Cenoura", 30, "#ee8330", 2, 12, "Boa crua (+12 de fome), melhor assada.", "cenoura_assada"],
+    batata: ["Batata", 30, "#c79a5b", 2, 4, "Crua quase não alimenta (+4 de fome). Asse na fogueira.", "batata_assada"],
+    mandioca: ["Mandioca", 30, "#8a5f3c", 3, 6, "Crua faz mal: tira 10 de vida. Asse na fogueira antes de comer.", "mandioca_assada"],
+    abobora: ["Abóbora", 15, "#e58a2a", 5, 14, "Crua dá +14 de fome. Assada é um banquete.", "abobora_assada"],
+    cenoura_assada: ["Cenoura assada", 20, "#c9682a", 4, 20, "+20 de fome."],
+    batata_assada: ["Batata assada", 20, "#b98544", 4, 26, "+26 de fome."],
+    mandioca_assada: ["Mandioca assada", 20, "#e6d3a0", 6, 38, "+38 de fome. Assada não faz mal."],
+    milho_assado: ["Milho assado", 20, "#d9a431", 4, 24, "+24 de fome."],
+    abobora_assada: ["Abóbora assada", 10, "#d0701c", 9, 45, "+45 de fome."]
+  };
+  for (const [id, [name, stack, color, value, food, desc, cook]] of Object.entries(I)) ITEMS[id] ??= { id, name, stack, color, kind: "comida", value, food, desc, ...cook && { cook } };
+  // a espiga já existia só como comida de bicho
+  Object.assign(ITEMS.milho, { kind: "comida", food: 10, cook: "milho_assado", desc: "Dá +10 de fome crua e +24 assada. Comida preferida de cavalos, pôneis, búfalos, queixadas e mutuns." });
+  const dias = { 0.5: "meio dia", 0.75: "18 horas", 1: "um dia", 1.25: "um dia e 6 horas", 1.5: "um dia e meio" };
+  for (const id of LV_IDS) {
+    const c = LV_CULT[id], s = "semente_" + id;
+    ITEMS[s] ??= { id: s, name: "Semente de " + c.nome, stack: 50, color: ITEMS[id].color, kind: "recurso", value: 3, desc: `Segure na mão, olhe para o chão e aperte E para plantar. Fica pronta em ${dias[c.dias]} de jogo.` };
+    for (const k of [id, s]) if (!TRADE_ITEMS.includes(k)) TRADE_ITEMS.push(k);
+    TARGET[s] ??= 10;
+    TARGET[id] ??= 16;
+  }
+  const dt = Village.prototype.dailyTick;
+  Village.prototype.dailyTick = function(n) {
+    if (this.state === "habitada") for (const id of LV_IDS) if (this.get("semente_" + id) < 10) this.add("semente_" + id, 2 + Math.floor(this.rng() * 3));
+    return dt.call(this, n);
+  };
+}
+/* ---------- canteiros ---------- */
+class LvRoca {
+  constructor(g, d) {
+    this.g = g;
+    this.grupo.name = "lavoura";
+    g.gfx.scene.add(this.grupo);
+    if (Array.isArray(d?.c)) for (const e of d.c) {
+      if (!Array.isArray(e) || !LV_IDS[e[0]] || !e.every(Number.isFinite)) continue;
+      this.poe(LV_IDS[e[0]], e[1] | 0, e[2] | 0, e[3]);
+    }
+    const b = [];
+    for (const [x, z, l, w] of [[0, 0.47, 1, 0.06], [0, -0.47, 1, 0.06], [0.47, 0, 0.06, 0.88], [-0.47, 0, 0.06, 0.88]]) b.push(new BoxGeometry(l, 0.05, w).translate(x, 0.07, z));
+    this.mira = new Mesh(merge(b), new MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }));
+    this.mira.visible = false;
+    g.gfx.scene.add(this.mira);
+  }
+  grupo = new Group();
+  /** "ix,iz" -> { id, ix, iz, x, z, y, t (dia em que plantou), est, m (matriz da terra), mp (matriz da planta) } */
+  c = /* @__PURE__ */ new Map();
+  malhas = /* @__PURE__ */ new Map();
+  sujo = true;
+  px = 1e9;
+  pz = 1e9;
+  tq = 0;
+  obras = "";
+  get agora() {
+    return this.g.day + this.g.t;
+  }
+  /** Plantação fica sempre no chão de fora: a caverna não conta. */
+  fora(x, z, fn) {
+    return ilCtx(this.g.world.hf, x, 1e9, z, fn);
+  }
+  /** Matriz de um canteiro deitado no terreno. */
+  deita(ix, iz) {
+    const x = ix + 0.5, z = iz + 0.5, hf = this.g.world.hf;
+    return this.fora(x, z, () => {
+      const y = hf.H(x, z), n = new Vector3(hf.H(x - 0.5, z) - hf.H(x + 0.5, z), 1, hf.H(x, z - 0.5) - hf.H(x, z + 0.5)).normalize();
+      const q = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), n);
+      return { x, z, y, m: new Matrix4().compose(new Vector3(x, y + 0.015, z), q, new Vector3(1, 1, 1)) };
+    });
+  }
+  poe(id, ix, iz, t) {
+    const k = ix + "," + iz, h = Math.abs(Math.imul(ix, 73856093) ^ Math.imul(iz, 19349663)) % 997, d = this.deita(ix, iz);
+    const s = 0.92 + h % 17 / 100, mp = new Matrix4().makeRotationY(h % 4 * Math.PI / 2 + (h % 7 - 3) * 0.05).scale(new Vector3(s, s, s)).setPosition(d.x, d.y + 0.03, d.z);
+    const c = { id, ix, iz, ...d, mp, t, est: 0 };
+    this.c.set(k, c);
+    c.est = this.estagio(c);
+    this.sujo = true;
+    return c;
+  }
+  tira(c) {
+    this.c.delete(c.ix + "," + c.iz);
+    this.sujo = true;
+  }
+  /** 0 a 1: quanto já cresceu. */
+  parte(c) {
+    if (c.t > this.agora) c.t = this.agora; // relógio voltou (visita a outra sala)
+    return Math.min(1, (this.agora - c.t) / LV_CULT[c.id].dias + 1e-6);
+  }
+  estagio(c) {
+    const f = this.parte(c);
+    return LV_VEM.filter((v) => f >= v).length;
+  }
+  falta(c) {
+    const d = (1 - this.parte(c)) * LV_CULT[c.id].dias, h = Math.ceil(d * 24), m = Math.ceil(d * DAY_LEN / 60);
+    return `${h} h de jogo (${m} min)`;
+  }
+  /** Motivo de não poder plantar ("" = pode). */
+  motivo(ix, iz) {
+    const g = this.g, w = g.world, hf = w.hf, p = g.player, x = ix + 0.5, z = iz + 0.5;
+    if (this.c.has(ix + "," + iz)) return "já tem planta aqui";
+    const solo = arSolo(g, x, z);
+    if (solo) return solo;
+    return this.fora(x, z, () => {
+      let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < 5; i++) {
+        const y = hf.H(x + (i < 4 ? i & 1 ? 0.5 : -0.5 : 0), z + (i < 4 ? i & 2 ? 0.5 : -0.5 : 0));
+        lo = Math.min(lo, y);
+        hi = Math.max(hi, y);
+      }
+      if (lo < hf.cfg.water + 0.12) return "terreno alagado";
+      if (hi - lo > 0.75) return "terreno muito inclinado";
+      if (Math.abs(p.y - hi) > 1.6) return "longe demais do chão";
+      if (arOcupado(g, x, z, 0.35, hi, 1.7)) return "tem construção aqui";
+      if (arOcupa(x, z, 0.4)) return "tem árvore, toco ou muda aqui";
+      let b = false;
+      w.spatial.query(x, z, 3, (c) => {
+        if (!b && (c.solid() || c.kind === "node" && c.ref.amt >= 1) && Math.hypot(c.x - x, c.z - z) < c.r + 0.4) b = true;
+      });
+      return b ? "algo está no caminho" : "";
+    });
+  }
+  /** Quadrado à frente do jogador; pula os que já têm planta, para plantar em fila sem mirar. */
+  lugar() {
+    const p = this.g.player, fx = Math.sin(p.face), fz = Math.cos(p.face);
+    for (const d of [1.1, 1.9, 0.2]) {
+      const ix = Math.floor(p.x + fx * d), iz = Math.floor(p.z + fz * d);
+      if (!this.c.has(ix + "," + iz)) return { ix, iz, x: ix + 0.5, z: iz + 0.5, porque: this.motivo(ix, iz) };
+    }
+    return null;
+  }
+  alvos(consider) {
+    const p = this.g.player, id = lvDaMao(p), X = Math.floor(p.x), Z = Math.floor(p.z);
+    if (this.c.size) for (let i = X - 2; i <= X + 2; i++) for (let j = Z - 2; j <= Z + 2; j++) {
+      const c = this.c.get(i + "," + j);
+      if (c && Math.abs(c.y - p.y) < 1.6) consider({ kind: "lv_pe", c }, c.x, c.z, c.est === 3 ? 0.3 : id ? -1.5 : 0, id ? 3.4 : 1.9);
+    }
+    const l = id && !p.swimming && this.lugar();
+    if (l) consider({ kind: "lv_planta", id, ...l }, l.x, l.z, 0, 2.6);
+  }
+  usa(t) {
+    const g = this.g, p = g.player, c = t.c, vira = (x, z) => p.face = Math.atan2(x - p.x, z - p.z);
+    const nao = (m) => {
+      p.action = 0.4;
+      g.hud.toast(m, "b");
+      return true;
+    };
+    if (t.kind === "lv_planta") {
+      if (t.porque) return nao("Não dá para plantar: " + t.porque);
+      if (!p.inv.remove("semente_" + t.id, 1)) return true;
+      p.syncHeld();
+      vira(t.x, t.z);
+      this.capina(this.poe(t.id, t.ix, t.iz, this.agora));
+      p.action = 0.6;
+      p.actionKind = "work";
+      g.tip("lv_plantou", "Plantado! Cresce sozinho, mesmo com você longe ou dormindo. Chegue perto para ver quanto falta.");
+      return true;
+    }
+    if (t.kind !== "lv_pe") return;
+    const d = LV_CULT[c.id], s = "semente_" + c.id;
+    if (this.c.get(c.ix + "," + c.iz) !== c) return true;
+    if (c.est < 3) {
+      // dois toques arrancam (segurar a tecla só planta e colhe)
+      if (this.arr?.c === c && performance.now() - this.arr.em < 2500) {
+        if (p.inv.room(s) < 1) return nao("Inventário cheio");
+        this.arr = null;
+        this.tira(c);
+        g.give(s, 1, new Vector3(c.x, c.y + 0.8, c.z));
+        p.action = 0.5;
+        p.actionKind = "work";
+        return true;
+      }
+      this.arr = { c, em: performance.now() };
+      p.action = 0.25;
+      g.hud.toast(`Ainda falta: ${this.falta(c)}. Aperte de novo para arrancar.`);
+      return true;
+    }
+    const q = lvEntre(d.colhe), n = lvEntre(d.sem);
+    if (p.inv.room(c.id) < q || p.inv.room(s) < n) return nao("Inventário cheio");
+    vira(c.x, c.z);
+    this.tira(c);
+    RAMOS.emit("colheu", c.id, g);
+    g.give(c.id, q, new Vector3(c.x, c.y + 1.1, c.z));
+    g.give(s, n, new Vector3(c.x, c.y + 0.7, c.z));
+    p.syncHeld();
+    p.action = 0.6;
+    p.actionKind = "work";
+    g.tip("lv_colheu", c.id === "mandioca" || c.id === "batata" ? "Colheita! Asse na fogueira antes de comer. As sementes que vieram junto servem para plantar de novo." : "Colheita! As sementes que vieram junto servem para plantar de novo.");
+    return true;
+  }
+  dica(t) {
+    const mut = (s) => ` <span style="color:var(--mut)">${s}</span>`;
+    if (t.kind === "lv_planta") {
+      const d = LV_CULT[t.id];
+      return t.porque ? `<span class="bad">Não dá para plantar: ${t.porque}</span>` : `<kbd>E</kbd>Plantar ${d.nome}${mut(`(${this.g.player.inv.count("semente_" + t.id)}) · pronta em ${d.dias * 24} h de jogo`)}`;
+    }
+    const n = LV_CULT[t.c.id].nome;
+    return t.c.est === 3 ? `<kbd>E</kbd>Colher ${n}` : `Pé de ${n}${mut("· falta " + this.falta(t.c))}`;
+  }
+  /** Tira o mato desenhado em cima de um canteiro. */
+  capina(c) {
+    arCapim(this.g, c.x, c.z, 0.75, () => true);
+  }
+  malha(k, geo, n, sombra) {
+    let m = this.malhas.get(k);
+    if (!m || m.instanceMatrix.count < n) {
+      if (m) {
+        this.grupo.remove(m);
+        m.dispose();
+      }
+      let cap = 16;
+      while (cap < n) cap *= 2;
+      m = new InstancedMesh(geo, plMat(), cap);
+      m.receiveShadow = true;
+      m.castShadow = sombra && !!this.g.Q.shadows;
+      m.matrixAutoUpdate = false;
+      this.grupo.add(m);
+      this.malhas.set(k, m);
+    }
+    return m;
+  }
+  desenha() {
+    this.sujo = false;
+    const p = this.g.player, R = Math.min(this.g.Q.viewDist, 100) + 14, L = /* @__PURE__ */ new Map(), por = (k, m) => (L.get(k) ?? L.set(k, []).get(k)).push(m);
+    this.px = p.x;
+    this.pz = p.z;
+    for (const c of this.c.values()) {
+      if (Math.abs(c.x - p.x) > R || Math.abs(c.z - p.z) > R) continue;
+      por("terra", c.m);
+      por(c.id + c.est, c.mp);
+    }
+    // só as plantas altas fazem sombra
+    for (const [k, l] of L) {
+      const m = this.malha(k, k === "terra" ? plCanteiro() : plGeo(k.slice(0, -1), +k.at(-1)), l.length, /^(milho|mandioca)[23]$/.test(k));
+      l.forEach((x, i) => m.setMatrixAt(i, x));
+      m.count = l.length;
+      m.visible = true;
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+    for (const [k, m] of this.malhas) if (!L.has(k)) m.visible = false;
+  }
+  tick(dt) {
+    const g = this.g, p = g.player, t = g.target, livre = !g.ghost && !g.build?.ghost && !g.uiOpen && !g.dead;
+    // segurar E planta e colhe em fila
+    if (livre && p.action <= 0.05 && (t?.kind === "lv_planta" && !t.porque || t?.kind === "lv_pe" && t.c.est === 3) && g.input.down("KeyE")) g.act();
+    const v = livre && t?.kind === "lv_planta";
+    this.mira.visible = v;
+    if (v) {
+      const k = t.ix + "," + t.iz;
+      if (this.mk !== k) {
+        this.mk = k;
+        this.deita(t.ix, t.iz).m.decompose(this.mira.position, this.mira.quaternion, this.mira.scale);
+      }
+      this.mira.material.color.setHex(t.porque ? 14700094 : 16773304);
+    }
+    if ((this.tq -= dt) <= 0) {
+      this.tq = 0.5;
+      if (this.c.size) {
+        for (const c of this.c.values()) {
+          const e = this.estagio(c);
+          if (e !== c.est) {
+            c.est = e;
+            this.sujo = true;
+          }
+        }
+        const w = g.world, o = `${w.bs?.nextId}|${w.pbId}|${g.ms?.lista.length}`;
+        if (o !== this.obras) {
+          this.obras = o;
+          for (const c of [...this.c.values()]) if (arOcupado(g, c.x, c.z, 0.35, c.y, 1.7)) {
+            this.tira(c);
+            g.give("semente_" + c.id, 1);
+          }
+        }
+      }
+    }
+    if (this.sujo || Math.abs(p.x - this.px) > 12 || Math.abs(p.z - this.pz) > 12) this.desenha();
+  }
+  salva() {
+    return { v: 1, c: [...this.c.values()].map((c) => [LV_IDS.indexOf(c.id), c.ix, c.iz, Math.round(c.t * 1e4) / 1e4]) };
+  }
+}
+let lvAtual = null;
+/** Tem canteiro a menos de r deste ponto? (para o ramo arvores) */
+function lvOcupa(x, z, r) {
+  for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++) for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) if (lvAtual?.c.has(i + "," + j)) return true;
+  return false;
+}
+const lvEntre = ([a, b]) => a + Math.floor(Math.random() * (b - a + 1));
+RAMOS.on("init", (g) => {
+  lvAtual = g.lv = new LvRoca(g, g.ramosSave?.lavoura);
+  // o capim que já está no lugar
+  for (const c of g.lv.c.values()) g.lv.capina(c);
+  for (const v of g.world.villages) if (v.state === "habitada") for (const id of LV_IDS) {
+    v.stock["semente_" + id] ??= 6;
+    v.stock[id] ??= 4;
+  }
+}, 50);
+RAMOS.on("tick", (dt, g) => g.lv?.tick(dt));
+RAMOS.on("salva", (o, g) => {
+  const d = g.lv ? g.lv.salva() : g.ramosSave?.lavoura;
+  if (d) o.lavoura = d;
+});
+RAMOS.on("para", (g) => {
+  const l = g.lv;
+  if (!l) return;
+  if (lvAtual === l) lvAtual = null;
+  for (const m of l.malhas.values()) m.dispose();
+  l.mira.geometry.dispose();
+  l.mira.material.dispose();
+});
+RAMOS.on("alvos", (consider, g) => g.lv?.alvos(consider));
+RAMOS.on("usa", (t, g) => t.kind.startsWith("lv_") ? g.lv.usa(t) : void 0);
+/** Alimento cru desta lavoura que está na mão, se der para assar. */
+const lvCru = (p) => LV_CULT[p.heldItem] ? p.heldItem : null;
+RAMOS.on("dica", (t, g) => {
+  if (t.kind.startsWith("lv_")) return g.lv.dica(t);
+  const p = g.player;
+  if (t.kind === "water" && lvDaMao(p)) return `<kbd>E</kbd>Beber água <span class="bad">· aqui não dá para plantar</span>`;
+  if (lvCru(p) && (t.kind === "fire" || t.kind === "pb" && t.b.kind === "fogueira" && !t.b.working)) return `<kbd>E</kbd>Assar ${LV_CULT[p.heldItem].nome} na fogueira`;
+});
+/* num then: o jogo original também remenda o Game num then, e estes precisam ficar por fora */
+Promise.resolve().then(() => {
+  const G2 = Game.prototype, ft = G2.findTarget, act = G2.act, cook = G2.cook, eat = G2.eat, us = G2.useSlot;
+  /* semente na mão não impede de beber água */
+  G2.findTarget = function() {
+    const t = ft.call(this);
+    if (t?.kind !== "lv_planta" || t.porque !== "terreno alagado") return t;
+    const p = this.player, w = this.world, a = w.cfg.water;
+    return w.hf.H(p.x + Math.sin(p.face) * 1.4, p.z + Math.cos(p.face) * 1.4) < a + 0.05 || w.hf.H(p.x, p.z) < a + 0.1 ? { kind: "water" } : t;
+  };
+  /* arbustos e folhagem às vezes dão semente */
+  G2.act = function() {
+    const t = this.target, n = t?.kind === "node" && LV_ACHA[t.n.type] ? t.n : null, q = n?.amt;
+    act.call(this);
+    if (!n || n.amt >= q || Math.random() > LV_ACHA[n.type]) return;
+    const id = "semente_" + LV_IDS[Math.floor(Math.random() * LV_IDS.length)];
+    if (this.player.inv.room(id) < 1) return;
+    this.give(id, 1, new Vector3(n.x, n.y + 1.3, n.z));
+    this.tip("lv_semente", "Achou uma semente! Coloque na mão (1 a 6), olhe para o chão e aperte E para plantar.");
+  };
+  /* o que está na mão assa primeiro */
+  G2.cook = function() {
+    const p = this.player, id = lvCru(p), out = id && ITEMS[id].cook;
+    if (!id) return cook.call(this);
+    if (p.inv.room(out) < 1) return this.hud.toast("Inventário cheio", "b");
+    const s = p.inv.slots[p.hotbar];
+    if (!--s.qty) p.inv.slots[p.hotbar] = null;
+    p.inv.add(out, 1);
+    p.action = 1;
+    p.actionKind = "build";
+    this.hud.toast(`Assou: ${ITEMS[out].name}`, "g");
+    p.syncHeld();
+  };
+  G2.useSlot = function(i) {
+    const p = this.player, q = p.inv.count("mandioca"), crua = p.inv.slots[i]?.id === "mandioca";
+    us.call(this, i);
+    if (!crua || p.inv.count("mandioca") >= q) return;
+    p.stats.damage(10, "Mandioca crua");
+    this.hud.toast("Mandioca crua faz mal (−10 de vida). Asse na fogueira!", "b");
+  };
+  /* tecla de comer: primeiro o que já está pronto; mandioca crua nunca */
+  G2.eat = function() {
+    const p = this.player, S = p.inv.slots, bom = ["carne_assada", "peixe_assado", "carne_seca", "frutas"];
+    if (bom.some((id) => p.inv.count(id))) return eat.call(this);
+    let m = -1;
+    S.forEach((s, i) => {
+      if (s && s.id !== "mandioca" && (LV_CULT[s.id] || LV_CULT[s.id.replace(/_assad[ao]$/, "")]) && (m < 0 || ITEMS[s.id].food > ITEMS[S[m].id].food)) m = i;
+    });
+    if (m >= 0) return this.useSlot(m);
+    if (!p.inv.count("mandioca")) return eat.call(this);
+    const come = (s) => s && s.id !== "mandioca" && ITEMS[s.id].food && ITEMS[s.id].kind === "comida";
+    m = S.findIndex((s) => come(s) && !ITEMS[s.id].cook);
+    if (m < 0) m = S.findIndex(come);
+    if (m >= 0) this.useSlot(m);
+    else this.hud.toast("Só tem mandioca crua, que faz mal. Asse na fogueira antes.", "b");
+  };
+});
+/* ==== fim [lavoura] ==== */
+
 /* =====================================================================================================
- * ramo ajustes: um mapa só, controles como no Minecraft, árvore cortada some inteira, bichos nadam de verdade
+ * ramo ajustes: um mapa só, controles como no Minecraft, bichos nadam de verdade
  * ===================================================================================================== */
 
 /* ---------- 1. Mapa: só a ilha. Vale e serra continuam no código para abrir mundos salvos antigos. ---------- */
@@ -45759,33 +47356,8 @@ addEventListener("keydown", (e) => {
 addEventListener("blur", () => CTL.corre = false);
 MB_ACT.run.k = "Correr";
 
-/* ---------- 3. Árvores: cortada, some por inteiro (sem toco) e volta no mesmo lugar ---------- */
-{
-  /* não brota em cima de gente nem de construção: espera mais um pouco */
-  const ocupado = (w, n) => Math.hypot(n.x - w.fw_x, n.z - w.fw_z) < n.r + 2 || IL.mundo?.limpo(n.x, n.z, 0.45) || w.pbs.some((b) => Math.hypot(b.x - n.x, b.z - n.z) < PB[b.kind].r + n.r + 0.5) || !!w.bs?.pointIn && (w.bs.pointIn(n.x, n.y + 0.4, n.z, n.r + 0.5) || w.bs.pointIn(n.x, n.y + 2, n.z, n.r + 0.5));
-  const rg = World.prototype.regen;
-  World.prototype.regen = function(dt) {
-    const p = RAMOS_AJ_G?.player;
-    this.fw_x = p?.x ?? 1e9;
-    this.fw_z = p?.z ?? 1e9;
-    for (const n of this.nodes) if (n.type === "tree" && n.amt < 1 && n.regenT <= dt && ocupado(this, n)) n.regenT = dt + 8;
-    rg.call(this, dt);
-    /* as árvores de paisagem também voltam; as tiradas por uma construção (sem regenT) não */
-    for (const n of this.deco) {
-      if (n.amt >= 1 || !(n.regenT > 0)) continue;
-      n.regenT -= dt;
-      if (n.regenT > 0) continue;
-      if (ocupado(this, n)) n.regenT = 8;
-      else {
-        n.amt = n.max ?? 1;
-        this.changed.add(n);
-      }
-    }
-  };
-}
-let RAMOS_AJ_G = null;
-
-/* ---------- 4. Nado ---------- */
+/* ---------- 3. Nado ---------- */
+let NADO_G = null;
 /* velocidade nadando (m/s); quem não está aqui nada devagar */
 const NADO_VEL = { anta: 4.4, capivara: 3.6, bufalo: 3, onca: 3.8, onca_parda: 3, jaguatirica: 2.4, cervo_pantanal: 3.2, cachorro_vinagre: 2.8 };
 /* estes entram na água por gosto, não só para atravessar */
@@ -45800,7 +47372,7 @@ const nadoPode = (sp) => sp.plan === "crocodilo" || nadoTerra(sp) && sp.size >= 
 function nadoCala(a) {
   const c = NADO_CALA[a.sp.id];
   if (c) return c;
-  const A = RAMOS_AJ_G?.fauna.rigs.get(a)?.fv2;
+  const A = NADO_G?.fauna.rigs.get(a)?.fv2;
   if (!A) return a.sp.size * 0.36;
   const M = A.meta, h = anDim(A).h;
   return NADO_CALA[a.sp.id] = M.kind === "sprawl" ? M.bodyY * 0.6 + h * 0.25 : M.bodyY + h * 0.35;
@@ -45897,7 +47469,7 @@ function nadoFreio(a, w, v) {
 /* ondinhas: anéis que nascem no peito de quem nada e se abrem para trás */
 const NADO_ONDA = { l: [], i: 0, t: 0, geo: null };
 RAMOS.on("init", (g) => {
-  RAMOS_AJ_G = g;
+  NADO_G = g;
   CTL.corre = false;
   const N = g.Q.dry ? 8 : 18;
   if (!NADO_ONDA.geo) {
@@ -45952,7 +47524,7 @@ RAMOS.on("tick", (dt, g) => {
 RAMOS.on("para", () => {
   for (const m of NADO_ONDA.l) m.removeFromParent(), m.material.dispose();
   NADO_ONDA.l = [];
-  RAMOS_AJ_G = null;
+  NADO_G = null;
 });
 
 let canvas = document.getElementById("gl");

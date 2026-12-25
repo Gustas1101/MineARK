@@ -19857,7 +19857,7 @@ const MAPS = [
     species: ["onca", "anta", "capivara", "tamandua", "macaco_prego", "harpia", "tucano", "jacare", "tracaja", "sapo", "peixe", "tarantula"]
   }
 ];
-const mapById = (id) => MAPS.find((m) => m.id === id) ?? MAPS[0];
+const mapById = (id) => MAPS.find((m) => m.id === id) ?? MAPS.find((m) => m.id === "vale");
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp$1 = (a, b, t) => a + (b - a) * t;
@@ -23210,7 +23210,7 @@ class Player {
   face = 0;
   ground = true;
   stats = new Stats();
-  inv = new Inventory(24);
+  inv = new Inventory(36);
   wallet = { conchas: 0 };
   hotbar = 0;
   // slot selecionado (0..5)
@@ -24404,7 +24404,7 @@ class Hud {
     this.drawMini(p, world, fog);
   }
   drawMini(p, world, fog) {
-    const g = this.mctx, S2 = 340, hf = world.hf, R = 60;
+    const g = this.mctx, S2 = 340, hf = world.hf, R = hf.cfg.half > 500 ? 120 : 60;
     g.save();
     g.clearRect(0, 0, S2, S2);
     g.beginPath();
@@ -24413,7 +24413,7 @@ class Hud {
     g.fillStyle = "#0d1510";
     g.fillRect(0, 0, S2, S2);
     if (this.base) {
-      const k = S2 / (hf.cfg.half * 2), sx = (p.x - R + hf.cfg.half) * k, sz = (p.z - R + hf.cfg.half) * k;
+      const k = this.base.width / (hf.cfg.half * 2), sx = (p.x - R + hf.cfg.half) * k, sz = (p.z - R + hf.cfg.half) * k;
       g.drawImage(this.base, sx, sz, 2 * R * k, 2 * R * k, 0, 0, S2, S2);
     }
     g.drawImage(fog.canvasFor(p.x, p.z, R, S2), 0, 0);
@@ -26421,7 +26421,7 @@ class Combat {
       this.aimT = 0;
     }
     if (id === "arco") {
-      const ammo = p.inv.count("flecha") > 0;
+      const ammo = p.inv.count(msMun(this, "flecha")) > 0;
       if (locked) {
         if (lmb && this.cd <= 0 && !this.blocking) {
           if (!ammo) {
@@ -26453,7 +26453,7 @@ class Combat {
     if (id === "arco") return;
     if (id === "zarabatana") {
       if ((inp.clicks > 0 || lmb && locked) && this.cd <= 0 && !this.blocking) {
-        if (p.inv.count("dardo") > 0) this.shoot("dardo", 1);
+        if (p.inv.count(msMun(this, "dardo")) > 0) this.shoot("dardo", 1);
         else if (inp.clicks > 0) this.noAmmo("dardo");
       }
       return;
@@ -32449,7 +32449,6 @@ class MecSys {
       if (a.hp <= 0 || Math.abs(a.x - p.x) > 18 || Math.abs(a.z - p.z) > 18) continue;
       if (this.mount && this.mount.a === a) continue;
       if (a.pet) items.push([a, `❤ ${esc(a.pet.name)}`]);
-      else if (a.tm && a.tm.ko) items.push([a, "💤 desacordado"]);
     }
     while (this.labels.length < items.length) {
       const d = el("div", "mc-lbl");
@@ -36996,6 +36995,7 @@ class Game {
     perfInit(this);
     animaisInit(this);
     mobileInit(this);
+    RAMOS.emit("init", this, init);
     // cada luz pontual pesa em todos os pixels: no gráfico seco ficam só a tocha e a fogueira mais próxima
     if (this.Q.dry) s.traverse((o) => {
       if (o.isPointLight && o !== this.torch && o !== this.fireLight) o.visible = false;
@@ -37251,7 +37251,7 @@ class Game {
       return;
     }
     if (!t) return;
-    const hold = p.heldItem;
+    const hold = msFerr(p.heldItem);
     switch (t.kind) {
       case "node": {
         const n = t.n, tool = n.type === "tree" && hold === "machado" || n.type === "rock" && hold === "picareta";
@@ -37525,6 +37525,7 @@ class Game {
       }
     });
     this.build?.considerTargets(consider);
+    RAMOS.emit("alvos", consider, this);
     if (!best) {
       const wx = p.x + fx * 1.4, wz = p.z + fz * 1.4;
       if (w.hf.H(wx, wz) < w.cfg.water + 0.05 || w.hf.H(p.x, p.z) < w.cfg.water + 0.1) best = { kind: "water" };
@@ -37543,7 +37544,7 @@ class Game {
     switch (t.kind) {
       case "node": {
         const i = RES_INFO[t.n.type];
-        const tool = t.n.type === "tree" && p.heldItem === "machado" || t.n.type === "rock" && p.heldItem === "picareta";
+        const tool = t.n.type === "tree" && msFerr(p.heldItem) === "machado" || t.n.type === "rock" && msFerr(p.heldItem) === "picareta";
         return `${k}${i.verb} ${i.label.toLowerCase()} <span style="color:var(--mut)">(${Math.floor(t.n.amt)})${tool ? " · ferramenta certa" : ""}</span>`;
       }
       case "npc":
@@ -37854,6 +37855,7873 @@ class Game {
     this.save();
   }
 }
+/* ==== [nucleo] ==== */
+/* Base comum dos ramos novos: eventos, itens compartilhados e janelas. Quem precisa conversar com outro ramo passa por aqui. */
+const RAMOS = {
+  ouvintes: Object.create(null),
+  /** Registra uma função num evento. prio menor roda antes. */
+  on(ev, fn, prio = 0) {
+    const l = this.ouvintes[ev] ??= [];
+    l.push({ fn, prio });
+    l.sort((a, b) => a.prio - b.prio);
+  },
+  /** Chama todos. Um ramo com erro não derruba os outros (o erro sai uma vez no console). */
+  emit(ev, ...a) {
+    const l = this.ouvintes[ev];
+    if (l) for (const o of l) try {
+      o.fn(...a);
+    } catch (e) {
+      this.erro(ev, e);
+    }
+  },
+  /** Chama até alguém devolver algo diferente de undefined. */
+  pede(ev, ...a) {
+    const l = this.ouvintes[ev];
+    if (l) for (const o of l) try {
+      const r = o.fn(...a);
+      if (r !== undefined) return r;
+    } catch (e) {
+      this.erro(ev, e);
+    }
+    return undefined;
+  },
+  vistos: new Set(),
+  erro(ev, e) {
+    const k = ev + "|" + e?.message;
+    if (this.vistos.has(k)) return;
+    this.vistos.add(k);
+    console.error("[ramos:" + ev + "]", e);
+  },
+  /* --- janela modal (mesas etc.): só uma aberta por vez; Esc fecha; o jogo solta o mouse --- */
+  janela: null,
+  abre(g, el, aoFechar) {
+    this.fecha();
+    g.panel.hide();
+    g.unlockForUI();
+    document.body.appendChild(el);
+    this.janela = { g, el, aoFechar };
+  },
+  fecha() {
+    const j = this.janela;
+    if (!j) return;
+    this.janela = null;
+    j.el.remove();
+    j.aoFechar?.();
+  }
+};
+{
+  const step = Game.prototype.step;
+  Game.prototype.step = function(dt) {
+    RAMOS.emit("antes", dt, this);
+    step.call(this, dt);
+    RAMOS.emit("tick", dt, this);
+  };
+  const ser = Game.prototype.serialize;
+  Game.prototype.serialize = function() {
+    const d = ser.call(this);
+    d.ramos = {};
+    RAMOS.emit("salva", d.ramos, this);
+    return d;
+  };
+  const load = Game.prototype.load;
+  Game.prototype.load = function(d) {
+    load.call(this, d);
+    this.ramosSave = d.ramos ?? {};
+  };
+  const stop = Game.prototype.stop;
+  Game.prototype.stop = function() {
+    RAMOS.fecha();
+    RAMOS.emit("para", this);
+    stop.call(this);
+  };
+  const ui = Object.getOwnPropertyDescriptor(Game.prototype, "uiOpen").get;
+  Object.defineProperty(Game.prototype, "uiOpen", { configurable: true, get() {
+    return ui.call(this) || !!RAMOS.janela;
+  } });
+  const closeUI = Game.prototype.closeUI;
+  Game.prototype.closeUI = function() {
+    RAMOS.fecha();
+    closeUI.call(this);
+  };
+  const act = Game.prototype.act;
+  Game.prototype.act = function() {
+    const t = this.target;
+    if (t && this.player.stats.alive && this.player.action <= 0.05 && !this.ghost && !this.build?.ghost && RAMOS.pede("usa", t, this)) return;
+    act.call(this);
+  };
+  const prompt = Game.prototype.promptFor;
+  Game.prototype.promptFor = function(t) {
+    if (t && !this.ghost && !this.build?.ghost) {
+      const r = RAMOS.pede("dica", t, this);
+      if (r !== undefined) return r;
+    }
+    return prompt.call(this, t) ?? "";
+  };
+}
+/* --- itens compartilhados por todos os ramos: [nome, pilha, cor, tipo, valor, descrição, extras] --- */
+{
+  const I = {
+    // materiais que se coletam no mapa
+    minerio_cobre: ["Minério de cobre", 50, "#d9773a", "recurso", 4, "Vai na forja. Aparece na serra."],
+    minerio_estanho: ["Minério de estanho", 50, "#b9c2c6", "recurso", 4, "Vai na forja, junto com o cobre, para fazer bronze."],
+    minerio_ferro: ["Minério de ferro", 50, "#b5683c", "recurso", 6, "Rochas com veios alaranjados. Precisa de picareta de bronze."],
+    minerio_ouro: ["Minério de ouro", 50, "#e8c23a", "recurso", 14, "Raro, perto das ruínas. Precisa de picareta de ferro."],
+    minerio_titanio: ["Minério de titânio", 50, "#8f9fb5", "recurso", 20, "Só no vulcão. Precisa de picareta de aço."],
+    obsidiana: ["Obsidiana", 50, "#3a2f4c", "recurso", 10, "Vidro de vulcão, cortante. Precisa de picareta de ferro."],
+    carvao: ["Carvão", 50, "#2c2c31", "recurso", 3, "Combustível das fornalhas."],
+    enxofre: ["Enxofre", 50, "#e6d84a", "recurso", 5, "Pó amarelo das cavernas. Entra na pólvora."],
+    salitre: ["Salitre", 50, "#e9e6da", "recurso", 5, "Sal das cavernas. Entra na pólvora."],
+    cristal: ["Cristal", 50, "#8a6cf0", "recurso", 12, "Brilha no escuro da caverna."],
+    latex: ["Látex", 40, "#f2efe2", "recurso", 3, "Leite da seringueira. Vira borracha na fogueira.", { cook: "borracha" }],
+    cipo_sono: ["Cipó-do-sono", 40, "#6a4fa0", "recurso", 4, "Planta da mata fechada. Base de tudo que faz bicho dormir."],
+    folhas: ["Folhas", 50, "#5fa845", "recurso", 1, "Comida de preguiça, guariba e iguana."],
+    castanha: ["Castanha", 40, "#7a4a26", "comida", 3, "Castanha-do-pará. +12 de fome.", { food: 12 }],
+    insetos: ["Insetos", 40, "#8a6a3a", "recurso", 1, "Comida de tamanduá, tatu e sapo."],
+    // materiais processados
+    borracha: ["Borracha", 40, "#3a3630", "material", 7, "Látex fervido."],
+    tijolo: ["Tijolo", 60, "#b5583a", "material", 4, "Barro cozido no forno de argila."],
+    pote: ["Pote de barro", 20, "#c07a4a", "material", 5, "Cozido no forno de argila."],
+    polvora: ["Pólvora", 60, "#4a4a4e", "material", 8, "Enxofre, salitre e carvão, feita no pilão."],
+    lingote_bronze: ["Lingote de bronze", 40, "#c98a3e", "material", 14, "3 de cobre e 1 de estanho na forja."],
+    lingote_ferro: ["Lingote de ferro", 40, "#b7bcc2", "material", 18, "2 de minério e 1 carvão na forja."],
+    lingote_ouro: ["Lingote de ouro", 40, "#f0cf4a", "material", 40, "Minério de ouro derretido na forja."],
+    lingote_aco: ["Lingote de aço", 40, "#8f9aa6", "material", 34, "Feito no forno alto."],
+    lingote_titanio: ["Lingote de titânio", 40, "#a9b8cf", "material", 60, "Feito no forno alto."],
+    // sono (doma)
+    dardo_sono: ["Dardo sonífero", 40, "#8a6cd0", "material", 4, "Munição da zarabatana. Põe o bicho para dormir sem tirar vida."],
+    flecha_sono: ["Flecha sonífera", 40, "#7a5cc0", "material", 5, "Munição do arco. Faz dormir, mas machuca um pouco."],
+    cartucho_sono: ["Cartucho tranquilizante", 30, "#6a4fb0", "material", 16, "Munição da espingarda. O sonífero mais forte."],
+    fumaca_sono: ["Fumaça de sono", 10, "#a58be0", "ferramenta", 12, "Jogue no chão perto de bichos minúsculos."],
+    isca_sono: ["Isca de sono", 20, "#9a80d8", "ferramenta", 8, "Jogue na água para adormecer cardumes."],
+    // armas e ferramentas
+    besta: ["Besta", 1, "#6b4a2a", "ferramenta", 60, "Atira flechas com muita força.", { dmg: 4, dur: 220 }],
+    espingarda: ["Espingarda", 1, "#5a5f66", "ferramenta", 160, "Usa cartuchos comuns ou tranquilizantes.", { dmg: 6, dur: 200 }],
+    rifle: ["Rifle", 1, "#4a5260", "ferramenta", 320, "Longo alcance. Usa cartuchos comuns.", { dmg: 6, dur: 260 }],
+    cartucho: ["Cartucho", 40, "#c0452e", "material", 8, "Munição da espingarda e do rifle."],
+    espada_bronze: ["Espada de bronze", 1, "#c98a3e", "ferramenta", 70, "Lâmina equilibrada.", { dmg: 34, dur: 220 }],
+    espada_aco: ["Espada de aço", 1, "#9aa6b2", "ferramenta", 160, "A melhor lâmina da ilha.", { dmg: 52, dur: 400 }],
+    picareta_bronze: ["Picareta de bronze", 1, "#c98a3e", "ferramenta", 50, "Quebra ferro, enxofre e salitre.", { dmg: 14, dur: 260 }],
+    picareta_ferro: ["Picareta de ferro", 1, "#b7bcc2", "ferramenta", 80, "Quebra ouro e obsidiana.", { dmg: 17, dur: 340 }],
+    picareta_aco: ["Picareta de aço", 1, "#8f9aa6", "ferramenta", 130, "Quebra titânio.", { dmg: 20, dur: 460 }],
+    picareta_titanio: ["Picareta de titânio", 1, "#a9b8cf", "ferramenta", 240, "A mais rápida de todas.", { dmg: 24, dur: 900 }],
+    machado_ferro: ["Machado de ferro", 1, "#b7bcc2", "ferramenta", 80, "Corta madeira muito mais rápido.", { dmg: 20, dur: 340 }],
+    // selas
+    sela_leve: ["Sela leve", 1, "#b5794a", "ferramenta", 24, "Para pônei, cervo e ema."],
+    sela_carga: ["Sela de carga", 1, "#8a5a34", "ferramenta", 60, "Para o búfalo. Leva mais peso."],
+    sela_reforcada: ["Sela reforçada", 1, "#6a5a50", "ferramenta", 90, "Para onça e jacaré, que lutam."],
+    arreio_agua: ["Arreio de água", 1, "#3f7f8a", "ferramenta", 50, "Para boto e peixe-boi."],
+    // proteção (vestir na mesa de armadura ou no inventário)
+    roupa_couro: ["Roupa de couro", 1, "#8a5a34", "armadura", 40, "Protege 12% do dano.", { prot: 0.12 }],
+    armadura_bronze: ["Armadura de bronze", 1, "#c98a3e", "armadura", 140, "Protege 25% do dano.", { prot: 0.25 }],
+    armadura_ferro: ["Armadura de ferro", 1, "#b7bcc2", "armadura", 220, "Protege 40% do dano.", { prot: 0.4 }],
+    armadura_aco: ["Armadura de aço", 1, "#8f9aa6", "armadura", 380, "Protege 55% do dano.", { prot: 0.55 }],
+    traje_calor: ["Traje contra calor", 1, "#d06a3a", "armadura", 420, "Aguenta o calor do vulcão. Protege 30% do dano.", { prot: 0.3, calor: true }],
+    bau: ["Baú", 10, "#9c7346", "material", 12, "Guarda coisas. As mesas até 10 m usam o que está dentro."]
+  };
+  const letra = (c, n) => `<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="5" width="22" height="22" rx="5" fill="${c}"/><text x="16" y="21" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">${n.slice(0, 2)}</text></svg>`;
+  for (const [id, [name, stack, color, kind, value, desc, extra]] of Object.entries(I)) {
+    ITEMS[id] ??= { id, name, stack, color, kind, value, desc, ...extra };
+    ICON[id] ??= letra(color, name); // o ramo [ajudante] troca por desenhos
+  }
+}
+/* ==== fim [nucleo] ==== */
+
+/* ==== [ilha] ==== */
+/* Ilha do MineARK (ramo "ilha"): mapa de 2 km x 2 km com sete regiões, caverna, lava, cachoeira e dano de queda.
+ * Relevo: grade de 2 m calculada uma vez (ilGera, em fatias, com barra de carregamento) e lida por interpolação.
+ * Mundo: pedaços de 64 m criados perto do jogador, sempre iguais (semente = posição). O save guarda só o que mudou.
+ * Caverna: segundo chão embaixo do relevo. ILHeight.yRef diz a altura de quem pergunta e escolhe o chão certo.
+ * Para outros ramos: hf.H(x,z) já devolve o chão da camada do jogador; IL.dentro diz se ele está na caverna;
+ *   IL.regiao(x,z) diz a região; IL.chao(g,x,z,y) devolve o chão visto de uma altura y. */
+const IL = {
+  S: 7,
+  P: 2,
+  N: 1024,
+  Q: 1025,
+  M: 1024,
+  MAR: -0.35,
+  SEM: -500,
+  agua: -0.35,
+  jogo: null,
+  dentro: false,
+  fundo: 0,
+  vulcao: [-20, -520],
+  ruinas: [-500, -280],
+  serra: [500, 240],
+  igapo: [-450, 120],
+  morro: [430, -300],
+  boca: [514, -300, 9],
+  RV: 370,
+  LAVA_CRATERA: 172,
+  NOMES: { 0: "Mar", 1: "Praia do Naufrágio", 2: "Mata Fechada", 3: "Rio e Igapó", 4: "Serra de Pedra", 5: "Morro da Caverna", 6: "Ruínas Antigas", 7: "Vulcão", 8: "Caverna" }
+};
+/* --- ruído rápido (tabela fixa: a ilha é sempre a mesma) --- */
+const ilTab = (() => {
+  const t = new Float32Array(65536), r = makeRng(20261);
+  for (let i = 0; i < 65536; i++) t[i] = r();
+  return t;
+})();
+const ilHs = (i, j) => ilTab[(i & 255) << 8 | j & 255];
+function ilVn(x, z) {
+  const i = Math.floor(x), j = Math.floor(z);
+  let a = x - i, b = z - j;
+  a = a * a * (3 - 2 * a);
+  b = b * b * (3 - 2 * b);
+  const i0 = (i & 255) << 8, i1 = (i + 1 & 255) << 8, j0 = j & 255, j1 = j + 1 & 255;
+  const p = ilTab[i0 | j0], q = ilTab[i0 | j1];
+  return (p + (ilTab[i1 | j0] - p) * a) * (1 - b) + (q + (ilTab[i1 | j1] - q) * a) * b;
+}
+const ilFb = (x, z) => ilVn(x, z) * 0.55 + ilVn(x * 2.1 + 9, z * 2.1) * 0.3 + ilVn(x * 4.3, z * 4.3 + 5) * 0.15;
+/** Curva lisa pelos pontos (Catmull-Rom), com um ponto a cada ~passo metros. */
+function ilCurva(pts, passo) {
+  const o = [], n = pts[0].length;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];
+    const m = Math.max(1, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / passo));
+    for (let i = 0; i < m; i++) {
+      const t = i / m, q = [];
+      for (let c = 0; c < n; c++) q.push(0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t));
+      o.push(q);
+    }
+  }
+  o.push(pts[pts.length - 1].slice());
+  return o;
+}
+/* rio de baixo, rio do alto da serra (da nascente à queda) e trilhas: mexa aqui para mudar o desenho */
+IL.rio = ilCurva([[322, 211], [300, 209], [255, 192], [170, 132], [60, 118], [-60, 150], [-160, 168], [-280, 130], [-420, 104], [-560, 140], [-700, 168], [-860, 190], [-1020, 204]], 14).map(([x, z], i) => i < 4 ? [x, z] : [x + (ilVn(i * 0.37, 3) - 0.5) * 26, z + (ilVn(i * 0.41, 9) - 0.5) * 34]);
+IL.alto = ilCurva([[588, 280], [552, 306], [500, 268], [446, 262], [404, 220], [368, 211], [300, 211]], 5);
+IL.altoS = [0];
+for (let k = 1; k < IL.alto.length; k++) IL.altoS.push(IL.altoS[k - 1] + Math.hypot(IL.alto[k][0] - IL.alto[k - 1][0], IL.alto[k][1] - IL.alto[k - 1][1]));
+IL.nivAlto = (s) => 76.4 - 6e-3 * s;
+IL.larAlto = (s) => 5.2 + 7 * Math.exp(-((s / 13) ** 2));
+IL.trilhas = [
+  [[14, 866], [6, 760], [0, 640], [-20, 450], [35, 250], [60, 118], [120, 20], [250, -110], [440, -190], [590, -230], [585, -300], [530, -300]],
+  [[120, 20], [-120, -110], [-350, -190], [-470, -190], [-500, -232]],
+  [[-470, -190], [-350, -250], [-215, -262], [-80, -215], [10, -176], [140, -140], [250, -110]],
+  [[-20, 450], [180, 440], [330, 430], [388, 398]],
+  [[-20, 450], [-200, 410], [-350, 380], [-462, 345]]
+].map((p) => ilCurva(p, 14).map(([x, z], i) => [x + (ilVn(i * 0.5, p[1][0]) - 0.5) * 12, z + (ilVn(i * 0.5, p[1][1] + 7) - 0.5) * 12]));
+IL.vilas = [
+  { kind: "habitada", name: "Aldeia Ybytu", x: -505, z: 345, r: 27, h: 7 },
+  { kind: "abandonada", name: "Ruínas de Itaoca", x: -500, z: -196, r: 17, h: 14 }
+];
+/** Distância com sinal até a beira do rio do alto e metros descidos: [e, s]. */
+function ilRioAlto(x, z) {
+  let m = 1e9, q = 0;
+  const R = IL.alto, L = IL.altoS;
+  for (let k = 0; k < R.length - 1; k++) {
+    const a = R[k], b = R[k + 1], dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    if (d < m) {
+      m = d;
+      q = L[k] + (L[k + 1] - L[k]) * t;
+    }
+  }
+  return [m - IL.larAlto(q), q];
+}
+const ilCone = (d) => Math.pow(Math.max(0, 1 - d), 1.6) * 262;
+/** "Raio" da serra com contorno irregular (o contorno fica certinho perto da cachoeira). */
+function ilSerraD(x, z) {
+  const c = 1 - Math.exp(-((x - 325) ** 2 + (z - 211) ** 2) / 5200);
+  return Math.hypot(x - IL.serra[0], z - IL.serra[1]) + (ilFb(x * 7e-3, z * 7e-3 + 3) - 0.5) * 130 * c;
+}
+/** Carimba numa grade a menor distância até uma linha (só perto dela). */
+function ilRisca(A, Q, P, pts, R) {
+  const M = IL.M;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[k + 1], dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1;
+    const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - R + M) / P)), i1 = Math.min(Q - 1, Math.ceil((Math.max(ax, bx) + R + M) / P)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - R + M) / P)), j1 = Math.min(Q - 1, Math.ceil((Math.max(az, bz) + R + M) / P));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = i * P - M - ax, z = j * P - M - az, t = clamp((x * dx + z * dz) / l, 0, 1), d = Math.hypot(x - dx * t, z - dz * t), o = j * Q + i;
+      if (d < A[o]) A[o] = d;
+    }
+  }
+}
+/** Gera o relevo inteiro em fatias. P = metros por célula. Devolve {H, B, L, RD, TR}. */
+function* ilGera(P) {
+  const M = IL.M, Q = 2 * M / P + 1, T = Q * Q, H = new Float32Array(T), B = new Uint8Array(T), L = new Uint8Array(T), RD = new Float32Array(T).fill(200), TR = new Float32Array(T).fill(20);
+  ilRisca(RD, Q, P, IL.rio, 200);
+  yield 0.04;
+  for (const t of IL.trilhas) ilRisca(TR, Q, P, t, 14);
+  yield 0.06;
+  const [vx, vz] = IL.vulcao, [rx, rz] = IL.ruinas, [cx, cz] = IL.morro, [mx, mz, my] = IL.boca, [sx, sz] = IL.serra;
+  for (let j = 0; j < Q; j++) {
+    const z = j * P - M, v = z / 1e3;
+    for (let i = 0; i < Q; i++) {
+      const o = j * Q + i, x = i * P - M, u = x / 1e3;
+      const d = Math.hypot(u / 0.88, v / 0.94) + (ilFb(u * 2.4 + 5, v * 2.4 + 9) - 0.5) * 0.4;
+      const s = (0.86 - d) * 900 + (ilFb(x * 0.011, z * 0.011 + 40) - 0.5) * 44;
+      if (s < -260) {
+        H[o] = -11;
+        continue;
+      }
+      let b = 2, l = 0, h;
+      const costa = smooth(0.5, 0.62, ilVn(x * 4e-3 + 3, z * 4e-3 + 8)) * smooth(520, 380, z);
+      const plano = 1 - 0.6 * smooth(480, 700, z);
+      if (s < 0) {
+        h = Math.max(-11, IL.MAR + s * (0.05 + costa * 0.12) - 0.05);
+        b = 0;
+      } else {
+        const praia = IL.MAR + s * 0.05;
+        let base = 5.5 + Math.max(0, ilFb(x * 45e-4 + 3, z * 45e-4) - 0.36) * 60 * plano + (ilFb(x * 0.016, z * 0.016) - 0.5) * 8 * plano + (ilFb(x * 0.07, z * 0.07) - 0.5) * 1.7;
+        base = Math.max(1.6, base);
+        h = lerp$1(praia, base, lerp$1(smooth(26, 120, s), smooth(1, 20, s), costa));
+        if (h < 2.4 && s < 70) b = 1;
+      }
+      // igapó: mata alagada, com ilhotas
+      const dig = Math.hypot((x - IL.igapo[0]) / 250, (z - IL.igapo[1]) / 135) + (ilFb(x * 0.012, z * 0.012) - 0.5) * 0.3;
+      if (dig < 1 && s > 20) {
+        h = lerp$1(-1.75 + ilFb(x * 0.03, z * 0.03) * 3.3, h, smooth(0.62, 1, dig));
+        if (dig < 0.88) b = 3;
+      }
+      // serra: paredão de topo reto
+      let ds = 1e3;
+      if (Math.abs(x - sx) < 330 && Math.abs(z - sz) < 330) {
+        ds = ilSerraD(x, z);
+        if (ds < 300) {
+          const an = Math.atan2(z - sz, x - sx), rampa = an > 0.15 && an < 2.45, topoH = 78.5 + ilFb(x * 0.02, z * 0.02) * 5 - 2.5 + (ilFb(x * 0.09, z * 0.09) - 0.5) * 1.2;
+          const k = rampa || Math.hypot(x - 325, z - 211) < 90 ? 1 : 1 - 0.42 * smooth(0.42, 0.6, ilVn(x * 0.011 + 7, z * 0.011));
+          const f = k * (1 - smooth(174, 184, ds)) + (1 - k) * (1 - smooth(148, 158, ds));
+          h += (1 - smooth(186, 292, ds)) * 11 + (1 - smooth(182, 204, ds)) * 5;
+          h = lerp$1(h, topoH, f);
+          if (ds < 262) b = 4;
+          // rampa que sobe em volta do paredão, do sudoeste para o leste
+          if (rampa) {
+            const t = clamp((2.3 - an) / 1.95, 0, 1), y = lerp$1(17, topoH, t), w = Math.abs(ds - 187);
+            const lado = smooth(4.2, 7.2, w) * (ds < 187 && t > 0.97 ? 0 : 1);
+            if (an < 2.4) h = lerp$1(y, h, Math.max(lado, smooth(2.3, 2.42, an)));
+          }
+          if (ds < 215) {
+            const [e, q] = ilRioAlto(x, z);
+            if (e < 12) h = Math.min(h, lerp$1(IL.nivAlto(q) - 1.9, h, smooth(-3, 4.5, e)));
+          }
+        }
+      }
+      // vulcão
+      const dx = x - vx, dz = z - vz, dr = Math.hypot(dx, dz) / IL.RV;
+      if (dr < 1.22) {
+        const dv = dr + (ilFb(x * 9e-3 + 1, z * 9e-3) - 0.5) * (0.07 + 0.24 * smooth(0.45, 0.9, dr)), an = Math.atan2(dz, dx);
+        if (dv < 1.05) {
+          const e = -7 + 11 * smooth(1.05, 0.86, dv) + ilCone(dv) + ilFb(x * 0.02, z * 0.02) * 7 * smooth(0.1, 0.3, dv) + Math.abs(ilVn(an * 9 + ilFb(x * 0.01, z * 0.01) * 2, dv * 2) - 0.5) * 16 * smooth(0.2, 0.4, dv) * smooth(1, 0.7, dv);
+          h = Math.max(h, e);
+          if (dv < 0.9) b = 7;
+          if (dv < 0.172) {
+            const f = 1 - smooth(0.128, 0.17, dv);
+            h = lerp$1(h, IL.LAVA_CRATERA, f);
+            l = f;
+          }
+          if (dv > 0.12 && dv < 0.88) for (const a of [1.35, 2.5, 0.2]) {
+            const w = Math.abs(an - a - (ilVn(dv * 5.5 + a * 7, 2) - 0.5) * 0.7) * dv, g = 0.021 + 0.016 * dv, f = (1 - smooth(g * 0.55, g * 1.45, w)) * (1 - smooth(0.81, 0.87, dv));
+            if (f > 0) {
+              l = Math.max(l, f);
+              h += f * 1.4 - 5 * f * (1 - f);
+            }
+          }
+        }
+      }
+      // morro da caverna; a boca abre para o leste
+      const a = x - cx, c = z - cz, R0 = Math.hypot(a, c) + (ilVn(x * 0.014, z * 0.014) - 0.5) * 46;
+      if (R0 < 128 && ds > 260) {
+        h = Math.max(h, 9 + 33 * Math.sqrt(Math.max(0, 1 - (R0 / 128) ** 2)) + ilFb(x * 0.035, z * 0.035) * 5);
+        b = 5;
+      }
+      const e = x - mx, w = Math.abs(z - mz);
+      if (e > -46 && e < 60 && w < 40) {
+        if (e < 0) h = Math.min(h, Math.max(my + 7.6 - e * 0.7 + Math.max(0, w - 7) * 0.8, 9));
+        else h = lerp$1(my, h, Math.max(smooth(5, 16, w - e * 0.12), smooth(20, 56, e)));
+        if (e < 0 && e >= -2.1 * P) h = Math.max(h, my + 7);
+      }
+      // ruínas
+      const rr = Math.hypot(x - rx, z - rz);
+      if (rr < 125) {
+        h = lerp$1(14, h, smooth(78, 125, rr + (ilVn(x * 0.03, z * 0.03) - 0.5) * 20));
+        if (rr < 104) b = 6;
+      }
+      for (const q of IL.vilas) {
+        const D = Math.hypot(x - q.x, z - q.z);
+        if (D < q.r + 16) h = lerp$1(q.h, h, smooth(q.r * 0.9, q.r + 16, D));
+      }
+      // rio de baixo: leito fundo, vau na trilha e poço da cachoeira
+      const rd = RD[o], rw = 11 + 6 * ilVn(x * 0.013, 3) + (b === 3 ? 5 : 0);
+      if (rd < rw + 46 && s > -60) {
+        const vau = 1 - smooth(9, 18, Math.abs(x - 60)), fundo = lerp$1(-4.1 + ilVn(x * 0.05, z * 0.05), -0.95, vau);
+        const leito = lerp$1(fundo, IL.MAR + 0.1, smooth(rw * 0.25, rw, rd)), margem = lerp$1(IL.MAR + 0.1, Math.max(h, 0.1), smooth(rw, rw + (ds < 205 ? 12 : 34), rd));
+        h = s < 0 ? Math.min(h, leito) : rd < rw ? Math.min(h, leito) : Math.min(h, margem);
+        if (b === 2 && rd < rw + 18) b = 3;
+      }
+      const pc = Math.hypot(x - 313, z - 211);
+      if (pc < 25 && x < 331) h = Math.min(h, lerp$1(-5.5, h, smooth(13, 25, pc)));
+      H[o] = h;
+      B[o] = b;
+      L[o] = l * 255;
+      if (l > 0.02 || h < IL.MAR + 0.2 || b === 0) TR[o] = 20;
+    }
+    if ((j & 15) === 15) yield 0.06 + 0.9 * j / Q;
+  }
+  return { P, Q, H, B, L, RD, TR };
+}
+IL.mapa = null;
+IL.tarefa = null;
+/** Faz um pouco do relevo (ms de orçamento). Devolve true quando está pronto. */
+function ilTrabalha(ms) {
+  if (IL.mapa) return true;
+  IL.tarefa ??= ilGera(IL.P);
+  const t0 = performance.now();
+  for (; ; ) {
+    const r = IL.tarefa.next();
+    if (r.done) {
+      IL.mapa = r.value;
+      IL.tarefa = null;
+      return true;
+    }
+    IL.andamento = r.value;
+    if (performance.now() - t0 > ms) return false;
+  }
+}
+/* --- caverna: planta em grade de 1 m (e = quantos metros para dentro da parede) --- */
+const ILC = (() => {
+  const [mx, mz, my] = IL.boca, p = (x, z, y, r, t) => ({ x: mx + x, z: mz + z, y: my + y, r, t });
+  const N = {
+    fora: p(9, 0, 0, 4.1, 4.4), boca: p(-8, 0, -0.6, 4.1, 4.4), desce: p(-28, 0, -5, 3.7, 4.2), curva: p(-54, -9, -13, 3.6, 4.2), entra: p(-68, 4, -17.5, 3.8, 4.4), ferroE: p(-78, 5, -19, 4, 5),
+    ferro: p(-94, 3, -19.5, 17, 12), sai: p(-109, 0, -19.5, 3.9, 4.6), chega: p(-131, -7, -27, 3.8, 4.4), lagoE: p(-143, -4, -28.5, 4, 5),
+    lago: p(-160, -1, -29, 17.5, 13), passa: p(-176, 2, -29, 3.9, 4.6), fenda: p(-197, 8, -37, 3.8, 4.4), lavaE: p(-208, 6, -39.5, 4, 5), lava: p(-224, 3, -40, 16, 12),
+    desvio: p(-92, -13, -19.5, 3.7, 4.4), volta1: p(-96, -33, -25, 3.6, 4.2), volta2: p(-112, -48, -32, 3.6, 4.2), cristE: p(-126, -53, -36.5, 3.9, 5), cristal: p(-141, -55, -37, 14, 11)
+  };
+  const T = [["fora", "boca"], ["boca", "desce"], ["desce", "curva"], ["curva", "entra"], ["entra", "ferroE"], ["sai", "chega"], ["chega", "lagoE"], ["passa", "fenda"], ["fenda", "lavaE"], ["desvio", "volta1"], ["volta1", "volta2"], ["volta2", "cristE"]].map(([a, b]) => [N[a], N[b]]);
+  const S = ["ferro", "lago", "lava", "cristal"].map((k) => N[k]);
+  const x0 = mx - 250, z0 = mz - 78, W = 262, D = 108, E = new Float32Array(W * D), F = new Float32Array(W * D), Y = new Float32Array(W * D);
+  const LX = N.lago.x + 1, LZ = N.lago.z, PX = N.lava.x - 4, PZ = N.lava.z;
+  const o = { N, T, x0, z0, W, D, E, F, Y, topo: my + 5, LX, LZ, LR: 11.5, LN: N.lago.y - 0.45, PX, PZ, PR: 8, PN: N.lava.y - 0.7, feito: false };
+  o.faz = () => {
+    if (o.feito) return;
+    o.feito = true;
+    const lim = (a) => Math.exp(-0.75 * Math.max(-7, a));
+    for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
+      const x = x0 + i, z = z0 + j;
+      let m = 60, w = 0, y = 0, t = 0;
+      const soma = (d, yy, tt) => {
+        const h = Math.max(0, 3 - Math.abs(m - d)) / 3;
+        m = Math.min(m, d) - h * h * 0.75;
+        const q = lim(d);
+        w += q;
+        y += q * yy;
+        t += q * tt;
+      };
+      for (const [a, b] of T) {
+        const dx = b.x - a.x, dz = b.z - a.z, k = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+        soma(Math.hypot(x - a.x - dx * k, z - a.z - dz * k) - lerp$1(a.r, b.r, k), lerp$1(a.y, b.y, k), lerp$1(a.t, b.t, k));
+      }
+      for (const s of S) soma(Math.hypot(x - s.x, z - s.z) - s.r + (ilVn(x * 0.16, z * 0.16) - 0.5) * 5, s.y, s.t);
+      const k = j * W + i, e = -m - (ilVn(x * 0.3 + 5, z * 0.3) - 0.5) * 1.1 * smooth(mx - 2, mx - 14, x);
+      E[k] = e;
+      let f = y / w + (ilFb(x * 0.12, z * 0.12) - 0.5) * 0.9 * smooth(mx - 4, mx - 20, x);
+      const teto = f + 2.9 + (t / w - 2.9) * (1 - Math.exp(-Math.max(0, e) / (t / w > 7 ? 5 : 1.6))) + (ilFb(x * 0.2 + 30, z * 0.2) - 0.5) * 1.6;
+      const dl = Math.hypot(x - LX, (z - LZ) * 1.05) + (ilVn(x * 0.25, z * 0.25) - 0.5) * 3;
+      f -= 3.4 * (1 - smooth(6, 12.5, dl));
+      const dp = Math.hypot(x - PX, z - PZ);
+      f -= 1.9 * (1 - smooth(6.5, 9.5, dp));
+      F[k] = f;
+      Y[k] = teto;
+    }
+  };
+  const le = (A, x, z) => {
+    const u = clamp(x - x0, 0, W - 1.001), v = clamp(z - z0, 0, D - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * W + i;
+    return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + W] * (1 - a) + A[k + W + 1] * a) * b;
+  };
+  o.caixa = (x, z) => x > x0 && x < mx && z > z0 && z < z0 + D - 1;
+  o.e = (x, z) => le(E, x, z);
+  o.chao = (x, z) => le(F, x, z);
+  o.teto = (x, z) => le(Y, x, z);
+  /** (x,z) visto da altura y é dentro da caverna? */
+  o.sob = (x, z, y, folga = 1.6) => y < o.topo && o.caixa(x, z) && o.e(x, z) > -folga && y < o.teto(x, z) + 1;
+  /** Empurra um círculo para dentro das paredes. */
+  o.empurra = (p, r) => {
+    for (let k = 0; k < 3; k++) {
+      const f = r + 0.3 - o.e(p.x, p.z);
+      if (f <= 0) return;
+      const gx = o.e(p.x + 0.7, p.z) - o.e(p.x - 0.7, p.z), gz = o.e(p.x, p.z + 0.7) - o.e(p.x, p.z - 0.7), l = Math.hypot(gx, gz) || 1;
+      p.x += gx / l * Math.min(f, 1);
+      p.z += gz / l * Math.min(f, 1);
+    }
+  };
+  return o;
+})();
+/* --- pirâmide das ruínas (parte do chão: dá para subir pela escada da frente) --- */
+IL.pir = { x: -500, z: -286, b: 21, y: 14, d: 3, n: 6, a: 2.8 };
+function ilPir(x, z) {
+  const P = IL.pir, p = Math.abs(x - P.x), q = z - P.z, m = Math.max(p, Math.abs(q));
+  let h = -99;
+  if (m < P.b) h = P.y + P.d * Math.min(P.n, Math.floor((P.b - m) / P.a) + 1);
+  const L = P.b + 6;
+  if (p < 3 && q > 3 && q < L) h = Math.max(h, P.y + Math.min(P.d * P.n, (L - q) / (L - 7.2) * P.d * P.n));
+  return h;
+}
+/* --- relevo do jogo --- */
+const ilHF = HeightField;
+class ILHeight extends ilHF {
+  constructor(cfg) {
+    super(cfg);
+    ilTrabalha(1e9);
+    ILC.faz();
+    this.m = IL.mapa;
+    this.sites = placeSites(this);
+  }
+  ilha = true;
+  /** Altura de quem pergunta: embaixo do teto da caverna vale o chão da caverna. */
+  yRef = 1e9;
+  surf(x, z) {
+    const { H, P, Q } = this.m, u = (x + IL.M) / P, v = (z + IL.M) / P;
+    if (!(u >= 0 && v >= 0 && u < Q - 1 && v < Q - 1)) return -11;
+    const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * Q + i;
+    let h = a + b <= 1 ? H[k] + (H[k + 1] - H[k]) * a + (H[k + Q] - H[k]) * b : H[k + Q + 1] + (H[k + Q] - H[k + Q + 1]) * (1 - a) + (H[k + 1] - H[k + Q + 1]) * (1 - b);
+    if (x > -522 && x < -478 && z > -308 && z < -258) h = Math.max(h, ilPir(x, z));
+    return h;
+  }
+  sub(x, z) {
+    return this.yRef < ILC.topo && ILC.sob(x, z, this.yRef);
+  }
+  raw(x, z) {
+    return this.surf(x, z);
+  }
+  H(x, z) {
+    return this.yRef < ILC.topo && ILC.sob(x, z, this.yRef) ? ILC.chao(x, z) : this.surf(x, z);
+  }
+  /** Nível da água naquele ponto: mar/rio, rio do alto da serra ou lago da caverna. */
+  nivel(x, z) {
+    if (this.yRef < ILC.topo && ILC.sob(x, z, this.yRef)) return Math.hypot(x - ILC.LX, z - ILC.LZ) < 15 ? ILC.LN : IL.SEM;
+    if (x > 300 && x < 606 && z > 196 && z < 322 && this.surf(x, z) > 66) {
+      const [e, s] = ilRioAlto(x, z);
+      if (e < 2.5) return IL.nivAlto(s);
+    }
+    return IL.MAR;
+  }
+  waterDepth(x, z) {
+    return this.nivel(x, z) - this.H(x, z);
+  }
+  isWater(x, z) {
+    return this.H(x, z) < this.nivel(x, z);
+  }
+  gr(A, x, z) {
+    const { P, Q } = this.m, i = clamp(Math.round((x + IL.M) / P), 0, Q - 1), j = clamp(Math.round((z + IL.M) / P), 0, Q - 1);
+    return A[j * Q + i];
+  }
+  riverX() {
+    return -2e3;
+  }
+  riverDist(x, z) {
+    return this.gr(this.m.RD, x, z);
+  }
+  /** 0..1: quanto o ponto é lava (na camada de quem pergunta). */
+  lava(x, z) {
+    if (this.sub(x, z)) return Math.hypot(x - ILC.PX, z - ILC.PZ) < ILC.PR ? 1 : 0;
+    return this.gr(this.m.L, x, z) / 255;
+  }
+  /** Região (0 a 8) com beiradas irregulares. */
+  bio(x, z) {
+    return this.gr(this.m.B, x + (ilVn(x * 0.07, z * 0.07) - 0.5) * 16, z + (ilVn(x * 0.07 + 9, z * 0.07) - 0.5) * 16);
+  }
+}
+HeightField = class extends ilHF {
+  constructor(cfg) {
+    if (cfg.id === "ilha") return new ILHeight(cfg);
+    super(cfg);
+  }
+};
+IL.regiao = (x, z) => {
+  const hf = IL.jogo?.world.hf;
+  return !hf?.ilha ? "" : IL.NOMES[hf.sub(x, z) ? 8 : hf.gr(hf.m.B, x, z)];
+};
+IL.chao = (g, x, z, y) => ilCtx(g.world.hf, x, y, z, () => g.world.hf.H(x, z));
+/** Roda fn com a altura e a água do ponto de vista de (x,y,z). */
+function ilCtx(hf, x, y, z, fn) {
+  if (!hf.ilha) return fn();
+  const y0 = hf.yRef, a0 = IL.agua;
+  hf.yRef = y;
+  IL.agua = hf.nivel(x, z);
+  try {
+    return fn();
+  } finally {
+    hf.yRef = y0;
+    IL.agua = a0;
+  }
+}
+/** Campo aberto (cavalos, emas) no meio da mata: 0..1. */
+const ilCampo = (x, z) => smooth(0.6, 0.7, ilVn(x * 42e-4 + 11, z * 42e-4 + 4)) * smooth(560, 460, z);
+/* --- mapa na lista (o primeiro) --- */
+MAPS.unshift({
+  id: "ilha",
+  name: "Ilha do MineARK",
+  tagline: "2 km de ilha, sete regiões e uma caverna",
+  description: "Você acorda na Praia do Naufrágio. Quanto mais longe dela, melhor o material e maior o perigo: mata fechada, igapó, serra com cachoeira, caverna, ruínas e um vulcão ativo.",
+  seed: 777,
+  half: 1e3,
+  get water() {
+    return IL.agua;
+  },
+  hillAmp: 10,
+  hillFreq: 0.01,
+  river: { x0: 0, a1: 0, f1: 0, a2: 0, f2: 0, width: 13 },
+  treeDensity: 1,
+  treeStyles: ["tropical", "tropical", "emergente", "palmeira"],
+  palette: { grassA: 6269e3, grassB: 4164139, grassC: 2844710, sand: 15325594, rock: 9341824, dirt: 9399363 },
+  sky: { day: 3114720, horizon: 11985144, dusk: 15764042, night: 462111 },
+  fogDensity: 85e-4,
+  villages: [{ kind: "habitada", name: "Aldeia Ybytu", people: "Povo do Rio" }, { kind: "abandonada", name: "Ruínas de Itaoca" }],
+  fauna: "Mais de 60 espécies, cada uma na sua região",
+  species: []
+});
+{
+  const vale = MAPS.find((m) => m.id === "vale"), ps = placeSites, gr = generateResources, gd = generateDecorative, po = populate, fs = findSpawn, bt = buildTerrain, ho = habitatOk;
+  IL.mapaPadrao = vale;
+  placeSites = function(hf) {
+    if (!hf.ilha) return ps(hf);
+    return hf.sites = IL.vilas.map((v, index) => ({ kind: v.kind, name: v.name, x: v.x, z: v.z, r: v.r, h: v.h, index }));
+  };
+  generateResources = (hf) => hf.ilha ? [] : gr(hf);
+  generateDecorative = (hf, a, b) => hf.ilha ? [] : gd(hf, a, b);
+  populate = (hf, t, m, s) => hf.ilha ? [] : po(hf, t, m, s);
+  buildTerrain = (hf, a, dry) => hf.ilha ? new ILChao(hf, dry).group : bt(hf, a, dry);
+  findSpawn = function(hf, seed, blocked = () => false) {
+    if (!hf.ilha) return fs(hf, seed, blocked);
+    const r = makeRng(seed), y0 = hf.yRef;
+    hf.yRef = 1e9;
+    let o = { x: 14, z: 866 };
+    for (let i = 0; i < 400; i++) {
+      const x = -60 + r() * 150, z = 838 + r() * 56, y = hf.surf(x, z);
+      if (y < 0.6 || y > 2.6 || hf.slope(x, z) > 0.4 || blocked(x, z) || Math.hypot(x - IL.navio[0], z - IL.navio[1]) < 14) continue;
+      o = { x, z };
+      break;
+    }
+    hf.yRef = y0;
+    return { ...o, reason: "praia", tries: 1 };
+  };
+  habitatOk = function(hf, sp, x, z) {
+    if (!hf.ilha) return ho(hf, sp, x, z);
+    if (!hf.inside(x, z, 20)) return false;
+    if (hf.sub(x, z)) return ILC.e(x, z) > 1 && hf.waterDepth(x, z) < 0.3 && hf.lava(x, z) < 0.5;
+    for (const s of hf.sites) if (dist(s.x, s.z, x, z) < s.r + 12) return false;
+    const d = hf.waterDepth(x, z);
+    switch (sp.habitat) {
+      case "agua":
+        return d > sp.minDepth + 0.2;
+      case "margem":
+        if (d > -0.3) return false;
+        for (let k = 0; k < 8; k++) if (hf.isWater(x + Math.cos(k * TAU / 8) * 11, z + Math.sin(k * TAU / 8) * 11)) return true;
+        return false;
+      case "ceu":
+        return true;
+      default:
+        return d < -0.4 && hf.slope(x, z) < 1 && hf.lava(x, z) < 0.02;
+    }
+  };
+}
+IL.navio = [64, 899];
+IL.abrigo = [-4, 846];
+/* ---------- texturas e materiais ---------- */
+const ilRGB = (n) => {
+  const c = new Color(n);
+  return [c.r, c.g, c.b];
+};
+const ilMix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const IL_COR = {};
+for (const [k, v] of Object.entries({ areia: 15913120, molhada: 12954230, fundo: 2584449, grama: 6268991, grama2: 3438639, folhas: 4865826, campo: 9087050, lodo: 6122296, barro: 10123852, rocha: 9275265, cinza: 5524808, cinza2: 3287852, lama: 8020558, pedra: 10263680, musgo: 6718015, trilha: 10320472 })) IL_COR[k] = ilRGB(v);
+let ilGraoT = null;
+function ilGrao() {
+  if (ilGraoT) return ilGraoT;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d"), im = g.createImageData(128, 128);
+  for (let i = 0; i < 16384; i++) {
+    const x = i % 128, y = i >> 7, v = (ilFb(x * 0.12, y * 0.12) * 0.6 + ilVn(x * 0.7, y * 0.7) * 0.25 + ilHs(x, y) * 0.15) * 255;
+    im.data.set([v, v, v, 255], i * 4);
+  }
+  g.putImageData(im, 0, 0);
+  ilGraoT = new CanvasTexture(c);
+  ilGraoT.wrapS = ilGraoT.wrapT = MirroredRepeatWrapping;
+  return ilGraoT;
+}
+const ilU = { tT: { value: null }, tL: { value: null }, uT: { value: 0 }, uDia: { value: 1 }, uLamp: { value: new Vector4() }, uFogo: { value: new Vector4() } };
+const IL_TRI = "float tri(vec3 p,vec3 n){vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;return texture2D(tT,p.zy*.12).r*w.x+texture2D(tT,p.xz*.12).r*w.y+texture2D(tT,p.xy*.12).r*w.z;}\n";
+const IL_LAVA = `
+vec2 h2(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+vec2 placa(vec2 x){vec2 n=floor(x),f=fract(x);float a=9.,b=9.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(float(i),float(j)),o=g+.15+.7*h2(n+g)-f;float d=dot(o,o);if(d<a){b=a;a=d;}else if(d<b)b=d;}return vec2(sqrt(b)-sqrt(a),sqrt(a));}
+float ru(vec2 p){return texture2D(tT,p).r;}
+vec3 calor(float t){vec3 c=mix(vec3(.055,.028,.026),vec3(.42,.035,.012),smoothstep(.08,.34,t));c=mix(c,vec3(1.,.27,.02),smoothstep(.3,.6,t));c=mix(c,vec3(1.,.66,.14),smoothstep(.58,.86,t));return mix(c,vec3(1.,.95,.62),smoothstep(.86,1.15,t));}
+float rio(float c,float s,float meio){vec2 w=vec2(ru(vec2(c,s-uT*1.5)*.05),ru(vec2(s-uT*1.5,c)*.05+.4))-.5;
+ vec2 p=vec2(c*.95,(s-uT*1.5)*.5)+w*1.5;vec2 v=placa(p),v2=placa(p*2.3+7.);
+ float racha=1.-smoothstep(.0,.2,v.x),fina=1.-smoothstep(.0,.13,v2.x);
+ float veia=ru(vec2(c*.09,(s-uT*3.4)*.022))+.5*ru(vec2(c*.2+.3,(s-uT*3.4)*.05));
+ float pulso=smoothstep(.62,1.,sin((s-uT*3.)*.27+2.5*ru(vec2(c*.03,s*.01)))*.5+.5);
+ float t=.1+racha*.62+fina*.2+(veia-.72)*1.5*meio+pulso*.34*meio+.2*meio;
+ return t+.28*exp(-max(0.,s)*.03)-.1*(1.-meio)-.12*v.y;}
+float poco(vec2 x){vec2 w=vec2(ru(x*.03+uT*.004),ru(x.yx*.03-uT*.005))-.5;vec2 v=placa(x*.42+w*2.6+vec2(uT*.05,uT*.03));
+ float b=ru(x*.05+vec2(uT*.011,-uT*.008));return .16+(1.-smoothstep(.0,.2,v.x))*.72+(b-.5)*1.1+.12*sin(uT*.9+x.x*.5);}
+`;
+/** Encaixa trechos num material do three (r170): frag mexe na cor antes da luz; fim, na cor pronta da tela. */
+function ilMat(m, frag, fim, tag, extra = "") {
+  const V = "varying vec3 vWP;varying vec3 vWN;varying vec3 vA;\n";
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, ilU);
+    s.vertexShader = "attribute vec3 aA;\n" + V + s.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+ vec4 wq=vec4(transformed,1.);
+ #ifdef USE_INSTANCING
+ wq=instanceMatrix*wq;
+ #endif
+ vWP=(modelMatrix*wq).xyz;vWN=mat3(modelMatrix)*vec3(normal);vA=aA;`);
+    s.fragmentShader = "uniform sampler2D tT;uniform sampler2D tL;uniform float uT;uniform float uDia;uniform vec4 uLamp;uniform vec4 uFogo;\n" + V + IL_TRI + extra + s.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + frag).replace("#include <fog_fragment>", fim + "\n#include <fog_fragment>");
+  };
+  m.customProgramCacheKey = () => "il_" + tag;
+  return m;
+}
+const IL_MATS = {};
+function ilMats(dry) {
+  const k = dry ? "seco" : "cheio";
+  if (IL_MATS[k]) return IL_MATS[k];
+  ilU.tT.value = ilGrao();
+  const o = IL_MATS[k] = {};
+  const lavaSeca = `{float l=smoothstep(.35,.55,vA.x);float q=.5+.5*sin(vWP.x*.35+vWP.z*.23+sin(vWP.z*.4-uT*.8)*1.5-uT*.7);vec3 lc=mix(vec3(.78,.13,.02),vec3(1.,.62,.12),q);gl_FragColor.rgb=mix(gl_FragColor.rgb,lc,l);}`;
+  const [vx, vz] = IL.vulcao;
+  // chão: cor por vértice, rocha em camadas onde é íngreme, lava (vA.x)
+  o.chao = dry ? ilMat(new MeshLambertMaterial({ vertexColors: true, color: 13421772 }), `vec3 nn=normalize(vWN);float st=smoothstep(.22,.42,1.-nn.y)*vA.y;float bd=.5+.5*sin(vWP.y*.55+vWP.x*.03);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.2,.165,.15),vec3(.36,.23,.145),bd),st);`, lavaSeca, "chao_seco") : ilMat(new MeshLambertMaterial({ vertexColors: true }), `vec3 nn=normalize(vWN);float g=tri(vWP*1.7,nn)*.5+tri(vWP*.31,nn)*.5;float st=smoothstep(.2,.4,1.-nn.y)*vA.y;
+ float bd=.5+.5*sin(vWP.y*.62+sin(vWP.x*.05+vWP.z*.04)*1.6+g*4.);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.19,.155,.14),vec3(.39,.235,.14),bd),st);diffuseColor.rgb*=.4+1.2*g;`, `{float lb=ru(vWP.xz*.03+vWP.y*.02)-.5;float l=smoothstep(.42,.52,vA.x+lb*.3);
+ if(vA.x>.02){vec2 d=vWP.xz-vec2(${vx.toFixed(1)},${vz.toFixed(1)});float r=length(d),k=vWP.y<0.?0.:smoothstep(52.,66.,r),t=0.;
+ if(l>0.){if(k<1.)t+=poco(vWP.xz*.42)*(1.-k);if(k>0.){float a=atan(d.y,d.x);a-=a<.78?.2:a<1.92?1.35:2.5;t+=rio(a*r*.42,r*.5,smoothstep(.55,.95,vA.x))*k;}}
+ vec3 lc=calor(t);gl_FragColor.rgb+=vec3(.62,.15,.02)*smoothstep(.03,.42,vA.x)*(1.-l)*(.75+.25*sin(uT*1.3+r*.1));gl_FragColor.rgb=mix(gl_FragColor.rgb,lc,l);}}`, "chao", IL_LAVA);
+  // longe: só cor por vértice e lava simples
+  o.longe = ilMat(new MeshLambertMaterial({ vertexColors: true }), dry ? "diffuseColor.rgb*=.8;" : "diffuseColor.rgb*=.95;", lavaSeca.replace("vA.x", "texture2D(tL,(vWP.xz+1024.)/2050.).r").replace(/float q=.*?;/, "float q=smoothstep(.3,.72,texture2D(tT,vWP.xz*.017+vec2(uT*.004,-uT*.006)).r);"), "longe" + k);
+  // parede da caverna: luz calculada por vértice, mais a luz do dia na boca (vA), a tocha e a fogueira
+  const luz = `vec3 nn=normalize(vWN);vec3 lp=uLamp.xyz-vWP;float ld=length(lp);float lf=uLamp.w*pow(max(0.,1.-ld/21.),2.)*(.35+.65*max(0.,dot(nn,lp/ld)));vec3 fp=uFogo.xyz-vWP;float fd=length(fp);lf+=uFogo.w*pow(max(0.,1.-fd/24.),2.)*(.35+.65*max(0.,dot(nn,fp/fd)));`;
+  o.cava = ilMat(new MeshBasicMaterial({ vertexColors: true }), "", luz + (dry ? "float g=.5;" : "float g=tri(vWP*1.4,nn)*.6+tri(vWP*.4,nn)*.4;") + `gl_FragColor=vec4((vColor.rgb+vA*uDia+vec3(.66,.52,.38)*lf)*(.35+1.3*g),1.);`, "cava" + k);
+  o.prop = ilMat(new MeshBasicMaterial({ vertexColors: true }), "", luz + `gl_FragColor.rgb=vColor.rgb*(1.+lf*3.);`, "prop");
+  o.agua = ilMat(new MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: DoubleSide }), `float c=vA.x,q=vA.y-uT,cai=vA.z;
+ float w=texture2D(tT,vec2(c*.06+.2,q*.05)).r-.5;float n1=texture2D(tT,vec2(c*.13+w*.12,q*.11)).r,n2=texture2D(tT,vec2(c*.34+.5+w*.1,q*.2)).r;
+ float fio=texture2D(tT,vec2(c*.55+w*.05,q*.16+.3)).r;float beira=smoothstep(.45,.95,abs(c)+(n2-.5)*.5);
+ vec3 rioC=mix(vec3(.03,.2,.28),vec3(.09,.45,.52),n1);rioC=mix(rioC,vec3(.72,.91,1.),max(smoothstep(.6,.74,n2)*.5,beira*.25));
+ float br=smoothstep(.3,.66,fio*.6+n2*.4);vec3 queC=mix(vec3(.1,.5,.86),vec3(.95,.99,1.),br);
+ diffuseColor.rgb=mix(rioC,queC,cai);diffuseColor.a=mix(.84,.78+.22*br,cai)*(1.-cai*smoothstep(.72,1.,abs(c)+(fio-.5)*.7));`, `gl_FragColor.rgb+=vec3(.5,.8,1.)*(.02+.2*vA.z)*uDia;`, "agua");
+  o.espuma = ilMat(new MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false }), `vec2 e=vA.xy;float d=length(e*vec2(1.35,1.));float n=texture2D(tT,e*.55+vec2(-uT*.09,uT*.03)).r,m=texture2D(tT,e*1.3+vec2(uT*.12,-uT*.1)).r;
+ float ferve=smoothstep(.62,.12,d+(n-.5)*.7);float an=smoothstep(.72,1.,sin(d*17.-uT*4.2+n*5.))*smoothstep(1.,.45,d)*smoothstep(.2,.4,d);
+ diffuseColor.rgb=vec3(.9,.97,1.);diffuseColor.a=clamp(ferve*(.45+.9*m)+an*.42,0.,.95)*smoothstep(1.,.8,d);`, "", "espuma");
+  return o;
+}
+/* ---------- relevo desenhado em pedaços ---------- */
+/** Cor do chão num ponto. ny = quanto a face olha para cima; b = região. */
+function ilCorChao(hf, x, z, h, b, tr) {
+  const C = IL_COR, n = ilFb(x * 0.018 + 40, z * 0.018 + 40), n2 = ilVn(x * 0.13 + 7, z * 0.13);
+  const sec = ilCampo(x, z);
+  let g = ilMix(C.grama2, C.grama, smooth(0.3, 0.68, n));
+  g = ilMix(g, C.folhas, smooth(0.5, 0.78, ilFb(x * 0.03 + 7, z * 0.03)) * 0.42 * (1 - sec));
+  if (sec > 0) g = ilMix(g, C.campo, sec * 0.75);
+  let c = g;
+  const W = IL.MAR;
+  if (h < W) return ilMix(b === 3 || b === 2 ? C.lodo : C.molhada, C.fundo, smooth(W - 0.2, W - 4.5, h));
+  if (b === 3) c = ilMix(C.barro, g, smooth(W + 0.2, W + 1.5, h + n2 * 0.5));
+  else if (b === 4) {
+    c = ilMix(g, C.rocha, smooth(0.5, 0.68, n) * 0.75);
+    if (h > 60) {
+      c = ilMix(c, C.campo, 0.25);
+      if (x > 290 && x < 610 && z > 190 && z < 330) {
+        const e = ilRioAlto(x, z)[0];
+        c = ilMix(ilMix([0.147, 0.133, 0.09], C.barro, n), c, smooth(-0.5, 3, e));
+      }
+    }
+  } else if (b === 5) c = ilMix(g, C.rocha, smooth(0.42, 0.62, n) * 0.8);
+  else if (b === 6) c = ilMix(C.pedra, C.musgo, smooth(0.35, 0.6, n));
+  else if (b === 7) c = ilMix(g, ilMix(C.cinza2, C.cinza, n), smooth(12, 34, h + n * 18));
+  if (tr < 6) c = ilMix(c, C.trilha, smooth(2.6, 0.9, tr + (n2 - 0.5) * 1.6) * (b === 1 ? 0.25 : 0.8));
+  for (const q of IL.vilas) {
+    const d = Math.hypot(x - q.x, z - q.z);
+    if (d < q.r + 4) c = ilMix(c, C.barro, smooth(q.r + 3, q.r * 0.4, d) * (q.kind === "habitada" ? 0.7 : 0.35) * (0.6 + n2 * 0.6));
+  }
+  if (b === 6 || b === 4 && h > 20) return c;
+  if (b === 3 || b === 2) return ilMix(ilMix(C.lodo, C.lama, smooth(W, W + 0.5, h)), c, smooth(W + 0.3, W + 1.6, h + n2 * 0.9));
+  return ilMix(ilMix(C.molhada, C.areia, smooth(W, W + 0.6, h)), c, smooth(W + (b === 1 ? 3 : 1.1), W + (b === 1 ? 4.4 : 2.6), h + n * 1.2));
+}
+const ilFirme = (b) => b === 7 ? 0.25 : b === 6 ? 0.35 : 1;
+class ILChao {
+  constructor(hf, dry) {
+    this.hf = hf;
+    this.mat = ilMats(dry).chao;
+    this.group.name = "terrain";
+    IL.chaoV = this;
+    const i = [], n = 33;
+    for (let b = 0; b < 32; b++) for (let a = 0; a < 32; a++) {
+      const k = b * n + a;
+      i.push(k, k + n, k + 1, k + n, k + n + 1, k + 1);
+    }
+    this.idx = new BufferAttribute(new Uint16Array(i), 1);
+  }
+  group = new Group();
+  ped = /* @__PURE__ */ new Map();
+  faz(cx, cz) {
+    const { H, B, L, TR, Q, P } = this.hf.m, n = 33, p = new Float32Array(n * n * 3), N = new Float32Array(n * n * 3), c = new Float32Array(n * n * 3), a = new Float32Array(n * n * 3);
+    const at = (i, j) => H[Math.min(Q - 1, Math.max(0, j)) * Q + Math.min(Q - 1, Math.max(0, i))];
+    const I0 = (cx * 64 + IL.M) / P, J0 = (cz * 64 + IL.M) / P;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const I = Math.min(Q - 1, I0 + i), J = Math.min(Q - 1, J0 + j), k = J * Q + I, o = (j * n + i) * 3, x = I * P - IL.M, z = J * P - IL.M, h = H[k];
+      const e = at(I + 1, J) - at(I - 1, J), f = at(I, J + 1) - at(I, J - 1), l = Math.hypot(e, 4, f), b = this.hf.bio(x, z);
+      p[o] = x;
+      p[o + 1] = h;
+      p[o + 2] = z;
+      N[o] = -e / l;
+      N[o + 1] = 4 / l;
+      N[o + 2] = -f / l;
+      const q = ilCorChao(this.hf, x, z, h, b, TR[k]), v = 0.95 + ilHs(I, J) * 0.1;
+      c[o] = q[0] * v;
+      c[o + 1] = q[1] * v;
+      c[o + 2] = q[2] * v;
+      a[o] = L[k] / 255;
+      a[o + 1] = h < IL.MAR ? 0.2 : ilFirme(b);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(p, 3));
+    g.setAttribute("normal", new BufferAttribute(N, 3));
+    g.setAttribute("color", new BufferAttribute(c, 3));
+    g.setAttribute("aA", new BufferAttribute(a, 3));
+    // furo da boca da caverna
+    const [mx, mz] = IL.boca, X = cx * 64, Z = cz * 64;
+    if (mx > X && mx <= X + 64 && mz + 4 > Z && mz - 4 < Z + 64) {
+      const i = [], s = this.idx.array;
+      for (let k = 0; k < s.length; k += 6) {
+        const x = p[s[k] * 3], z = p[s[k] * 3 + 2];
+        if (x >= mx - 4 && x < mx && z >= mz - 4 && z < mz + 4) continue;
+        for (let q = 0; q < 6; q++) i.push(s[k + q]);
+      }
+      g.setIndex(i);
+    } else g.setIndex(this.idx);
+    g.computeBoundingSphere();
+    const m = new Mesh(g, this.mat);
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    return m;
+  }
+  /** Mantém os pedaços em volta do jogador; no máximo `quota` novos por vez. */
+  segue(px, pz, R, quota) {
+    const r = R + 46, c0 = Math.floor(px / 64), d0 = Math.floor(pz / 64), n = Math.ceil(r / 64), falta = [];
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const cx = c0 + i, cz = d0 + j;
+      if (cx < -16 || cz < -16 || cx > 15 || cz > 15) continue;
+      const d = Math.hypot((cx + 0.5) * 64 - px, (cz + 0.5) * 64 - pz);
+      if (d < r && !this.ped.has(cx + "," + cz)) falta.push([d, cx, cz]);
+    }
+    falta.sort((a, b) => a[0] - b[0]);
+    for (const [, cx, cz] of falta.slice(0, quota)) {
+      const m = this.faz(cx, cz);
+      m.userData.c = [(cx + 0.5) * 64, (cz + 0.5) * 64];
+      this.ped.set(cx + "," + cz, m);
+      this.group.add(m);
+    }
+    for (const [k, m] of this.ped) if (Math.hypot(m.userData.c[0] - px, m.userData.c[1] - pz) > r + 70) {
+      this.group.remove(m);
+      m.geometry.index === this.idx && (m.geometry.index = null);
+      m.geometry.dispose();
+      this.ped.delete(k);
+    }
+    return falta.length;
+  }
+}
+/* ---------- visão longe: a ilha inteira numa malha grosseira, com mar, céu, nuvens e fumaça ---------- */
+class ILLonge {
+  constructor(g) {
+    this.g = g;
+    const hf = g.world.hf, Q0 = g.Q, dry = !!Q0.dry, S = dry ? 32 : 16, n = 2048 / S + 1, { H, B, L, RD, TR, Q } = hf.m, st = S / 2, M = ilMats(dry);
+    const alt = new Float32Array(n * n), cor = [];
+    // máscara da lava por pixel: a malha daqui é grossa e serrilhava a beira
+    ilU.tL.value ??= Object.assign(new DataTexture(L, Q, Q, RedFormat), { minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, unpackAlignment: 1, needsUpdate: true });
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * st * Q + i * st, x = i * S - 1024, z = j * S - 1024, b = B[k];
+      let h = H[k], q = ilCorChao(hf, x, z, h, b, 20);
+      const inc = i && j && i < n - 1 && j < n - 1 ? Math.hypot(H[k + st] - H[k - st], H[k + st * Q] - H[k - st * Q]) / (2 * S) : 0;
+      // copa das árvores: levanta e escurece onde tem mata
+      const mata = (b === 2 || b === 3 && h > 0.3 || b === 5 || b === 4 && h < 40 || b === 7 && h < 26) && h > 1.6 && RD[k] > 22 && inc < 0.8 ? 1 - ilCampo(x, z) : 0;
+      if (mata > 0.4) {
+        h += 4 + ilVn(i * 0.9, j * 0.9) * 7;
+        q = ilMix(q, ilMix([0.022, 0.09, 0.02], [0.07, 0.21, 0.05], ilVn(i * 1.3, j * 1.3)), 0.85);
+      }
+      if (inc > 0.75 && b !== 7) q = ilMix(q, [0.27, 0.19, 0.14], smooth(0.75, 1.3, inc));
+      alt[j * n + i] = h < IL.MAR ? Math.min(h, -3) : h;
+      cor.push(q[0], q[1], q[2]);
+    }
+    const tl = 4, m = (n - 1) / tl;
+    for (let tz = 0; tz < tl; tz++) for (let tx = 0; tx < tl; tx++) {
+      const p = [], N = [], c = [], a = [], ix = [], w = m + 1;
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) {
+        const I = tx * m + i, J = tz * m + j, k = J * n + I, q = (u, v) => alt[clamp(J + v, 0, n - 1) * n + clamp(I + u, 0, n - 1)], e = q(1, 0) - q(-1, 0), f = q(0, 1) - q(0, -1), l = Math.hypot(e, 2 * S, f);
+        p.push(I * S - 1024, alt[k], J * S - 1024);
+        a.push(0, 0, 0);
+        N.push(-e / l, 2 * S / l, -f / l);
+        for (let s = 0; s < 3; s++) c.push(cor[k * 3 + s]);
+      }
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+        const k = j * w + i;
+        if (Math.max(p[k * 3 + 1], p[(k + 1) * 3 + 1], p[(k + w) * 3 + 1], p[(k + w + 1) * 3 + 1]) < IL.MAR) continue;
+        ix.push(k, k + w, k + 1, k + w, k + w + 1, k + 1);
+      }
+      if (!ix.length) continue;
+      const o = new BufferGeometry();
+      o.setAttribute("position", new Float32BufferAttribute(p, 3));
+      o.setAttribute("normal", new Float32BufferAttribute(N, 3));
+      o.setAttribute("color", new Float32BufferAttribute(c, 3));
+      o.setAttribute("aA", new Float32BufferAttribute(a, 3));
+      o.setIndex(ix);
+      this.cena.add(new Mesh(o, M.longe));
+    }
+    this.cena.fog = g.gfx.fog;
+    this.mar = new Mesh(new PlaneGeometry(7e3, 7e3).rotateX(-Math.PI / 2), new MeshLambertMaterial({ color: 1926810 }));
+    this.mar.position.y = IL.MAR;
+    this.cena.add(this.mar, this.sol, this.sol.target, this.hemi, g.sky.dome, g.sky.clouds);
+    // queda d'água vista de longe
+    const q = new Mesh(new PlaneGeometry(15, 76), new MeshBasicMaterial({ color: 13625596, side: DoubleSide }));
+    q.position.set(317, 38, 211);
+    q.rotation.y = -Math.PI / 2;
+    this.cena.add(this.cai = q);
+    const sk = g.sky;
+    sk.R = 900;
+    sk.cloudData.forEach((c, i) => {
+      const k = i / 9 | 0, a = ilHs(k, 3), b = ilHs(k, 7);
+      const j = i % 9, s = (20 + ilHs(i, 1) * 26) * (0.7 + ilHs(k, 5) * 0.8);
+      c.x = (a * 2 - 1) * 900 + (ilHs(i, 11) - 0.5) * 120;
+      c.z = (b * 2 - 1) * 900 + (ilHs(i, 13) - 0.5) * 90;
+      c.y = 330 + ilHs(k, 9) * 70 + (j < 3 ? 0 : (j - 2) * 0.35 * s);
+      c.s = s;
+    });
+    // fumaça e brasas do vulcão (material sem luz: pode trocar de cena sem recompilar)
+    this.fum = new InstancedMesh(BOX$1, new MeshBasicMaterial({ color: 8553353, transparent: true, opacity: 0.42, depthWrite: false }), dry ? 14 : 30);
+    this.bra = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshBasicMaterial({ fog: false }), dry ? 16 : 50);
+    const K = new Color();
+    for (let k = 0; k < this.bra.count; k++) this.bra.setColorAt(k, K.setRGB(1, 0.12 + ilHs(k, 1) * 0.25, 0.01 + ilHs(k, 2) * 0.05));
+    this.fum.frustumCulled = this.bra.frustumCulled = false;
+    this.cena.add(this.fum, this.bra);
+    this.cam = new PerspectiveCamera(65, 1, 12, 3200);
+  }
+  cena = new Scene();
+  sol = new DirectionalLight();
+  hemi = new HemisphereLight();
+  m = new Matrix4();
+  v = new Vector3();
+  s = new Vector3();
+  q = new Quaternion();
+  anda(t, px, pz) {
+    const [vx, vz] = IL.vulcao, d = Math.hypot(px - vx, pz - vz), alvo = d < 260 ? this.g.gfx.scene : this.cena, y0 = IL.LAVA_CRATERA;
+    if (this.fum.parent !== alvo) alvo.add(this.fum, this.bra);
+    const nf = this.fum.count, nb = this.bra.count;
+    for (let k = 0; k < nf; k++) {
+      const u = (t * 0.035 + k / nf) % 1, s = (9 + u * 62) * (1 - smooth(0.75, 1, u));
+      this.m.compose(this.v.set(vx + u * u * 240 + Math.sin(k * 4.1) * 22 * (1 - u), y0 + 8 + u * 250, vz + Math.cos(k * 2.7) * 22 - u * 60), this.q, this.s.set(s, s * 0.8, s));
+      this.fum.setMatrixAt(k, this.m);
+    }
+    this.fum.instanceMatrix.needsUpdate = true;
+    for (let k = 0; k < nb; k++) {
+      const D = 3.5 + ilHs(k, 3) * 2.5, w = t / D + ilHs(k, 4), c = Math.floor(w), u = (w - c) * D, a = ilHs(k, c) * TAU, v = 2 + ilHs(k, c + 9) * 9, y = y0 + (17 + ilHs(c, k) * 20) * u - 6.2 * u * u, s = y < y0 - 1 ? 1e-3 : (0.4 + ilHs(k, 7) * 0.8) * (1 - u / D * 0.6);
+      this.m.compose(this.v.set(vx + Math.cos(a) * (6 + v * u), y, vz + Math.sin(a) * (6 + v * u)), this.q, this.s.setScalar(s));
+      this.bra.setMatrixAt(k, this.m);
+    }
+    this.bra.instanceMatrix.needsUpdate = true;
+  }
+  desenha(r, cam) {
+    const G2 = this.g.gfx, c = this.cam;
+    c.position.copy(cam.position);
+    c.quaternion.copy(cam.quaternion);
+    if (c.aspect !== cam.aspect || c.fov !== cam.fov) {
+      c.aspect = cam.aspect;
+      c.fov = cam.fov;
+      c.updateProjectionMatrix();
+    }
+    this.sol.color.copy(G2.sun.color);
+    this.sol.intensity = G2.sun.intensity;
+    this.sol.position.subVectors(G2.sun.position, G2.sun.target.position).multiplyScalar(5);
+    this.hemi.color.copy(G2.hemi.color);
+    this.hemi.groundColor.copy(G2.hemi.groundColor);
+    this.hemi.intensity = G2.hemi.intensity;
+    this.cai.visible = Math.hypot(c.position.x - 317, c.position.z - 211) > this.g.Q.viewDist + 70;
+    this.cai.material.color.setRGB(0.5, 0.8, 1).multiplyScalar(ilU.uDia.value);
+    this.fum.material.color.setRGB(0.1 + 0.2 * ilU.uDia.value, 0.09 + 0.19 * ilU.uDia.value, 0.09 + 0.2 * ilU.uDia.value);
+    r.render(this.cena, c);
+  }
+}
+/* Neblina da ilha: engrossa até a distância de visão, mas nunca tampa tudo: as montanhas aparecem ao longe. */
+const IL_FOG0 = ShaderChunk.fog_fragment;
+const IL_FOG = `#ifdef USE_FOG
+	float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+	if ( fogNear > 2.0 ) fogFactor = 0.5 * fogFactor + 0.34 * smoothstep( fogFar * 0.8, 1900.0, vFogDepth );
+	#ifdef TONE_MAPPING
+		vec3 ilFc = linearToOutputTexel( vec4( toneMapping( fogColor ), 1.0 ) ).rgb;
+	#else
+		vec3 ilFc = linearToOutputTexel( vec4( fogColor, 1.0 ) ).rgb;
+	#endif
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, ilFc, fogFactor );
+#endif`;
+/* ---------- caverna desenhada ---------- */
+/** Pequeno construtor de caixas coloridas (tudo vira uma malha só). */
+class ILPecas {
+  p = [];
+  n = [];
+  c = [];
+  /** cor, largura, altura, fundura, centro x, base y, centro z, giro */
+  cx(cor, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, luz = null) {
+    const g = new BoxGeometry(w, h, d).toNonIndexed();
+    g.applyMatrix4(ILPecas.M.makeRotationFromEuler(ILPecas.E.set(rx, ry, rz)));
+    this.poe(g, cor, x, y + h / 2, z, luz);
+  }
+  poe(g, cor, x, y, z, luz) {
+    const a = g.attributes.position, b = g.attributes.normal, q = Array.isArray(cor) ? cor : ilRGB(cor);
+    for (let i = 0; i < a.count; i++) {
+      this.p.push(a.getX(i) + x, a.getY(i) + y, a.getZ(i) + z);
+      this.n.push(b.getX(i), b.getY(i), b.getZ(i));
+      const k = luz ? 0.7 + 0.3 * b.getY(i) + 0.12 * b.getX(i) : 1;
+      for (let s = 0; s < 3; s++) this.c.push(q[s] * k * (luz ? luz[s] : 1));
+    }
+    g.dispose();
+  }
+  geo(aA = false) {
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(this.p, 3));
+    g.setAttribute("normal", new Float32BufferAttribute(this.n, 3));
+    g.setAttribute("color", new Float32BufferAttribute(this.c, 3));
+    if (aA) g.setAttribute("aA", new Float32BufferAttribute(new Float32Array(this.p.length), 3));
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+ILPecas.M = new Matrix4();
+ILPecas.E = new Euler();
+/** Cor de tela (0..1), sem conversão: usada onde a luz já vem calculada. */
+const ilTela = (n) => [(n >> 16) / 255, (n >> 8 & 255) / 255, (n & 255) / 255];
+const ILG = {
+  /** Luzes fixas da caverna (só entram no cálculo por vértice, não pesam na placa de vídeo). */
+  luzes() {
+    if (this.lz) return this.lz;
+    const L = [], N = ILC.N, T = this.toc = [], add = (x, y, z, c, r, k) => {
+      const q = ilTela(c);
+      L.push([x, y, z, q[0] * k, q[1] * k, q[2] * k, r]);
+    };
+    const tocha = (a, b, t, lado) => {
+      const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz), x0 = a.x + dx * t, z0 = a.z + dz * t;
+      let k = 1;
+      while (k < 9 && ILC.e(x0 - dz / l * lado * k, z0 + dx / l * lado * k) > 0.75) k += 0.2;
+      const x = x0 - dz / l * lado * k, z = z0 + dx / l * lado * k, y = ILC.chao(x, z);
+      T.push([x, y, z]);
+      add(x, y + 2.4, z, 16751688, 17, 1.05);
+    };
+    tocha(N.boca, N.desce, 0.1, 1);
+    tocha(N.boca, N.desce, 0.75, -1);
+    tocha(N.desce, N.curva, 0.35, 1);
+    tocha(N.desce, N.curva, 0.8, -1);
+    tocha(N.curva, N.entra, 0.6, 1);
+    tocha(N.entra, N.ferroE, 0.5, -1);
+    tocha(N.sai, N.chega, 0.05, 1);
+    tocha(N.desvio, N.volta1, 0.05, 1);
+    add(N.ferro.x, N.ferro.y + 7, N.ferro.z, 16756848, 24, 0.75);
+    add(ILC.LX, ILC.LN + 1, ILC.LZ, 3135184, 22, 0.95);
+    add(N.lago.x - 6, N.lago.y + 9, N.lago.z - 6, 4164863, 19, 0.6);
+    add(ILC.PX, ILC.PN + 1.6, ILC.PZ, 16734748, 25, 1.7);
+    add(N.cristal.x - 5, N.cristal.y + 3, N.cristal.z - 4, 9067775, 19, 1.15);
+    add(N.cristal.x + 5, N.cristal.y + 4, N.cristal.z + 3, 4633855, 18, 0.95);
+    return this.lz = L;
+  },
+  claro(x, y, z, n) {
+    let r = 0.045, g = 0.05, b = 0.07;
+    for (const l of this.luzes()) {
+      const a = l[0] - x, c = l[1] - y, e = l[2] - z, d = Math.hypot(a, c, e);
+      if (d >= l[6]) continue;
+      let f = (1 - d / l[6]) ** 2;
+      if (n) f *= 0.3 + 0.7 * Math.max(0, (a * n[0] + c * n[1] + e * n[2]) / (d || 1));
+      r += l[3] * f;
+      g += l[4] * f;
+      b += l[5] * f;
+    }
+    return [r, g, b];
+  },
+  /** Superfície lisa tirada do volume oco (redes de superfície), separada em trechos. */
+  malha(mat2) {
+    const { W, D, E, F, Y, x0, z0 } = ILC, [mx] = IL.boca, y0 = Math.floor(ILC.N.lava.y - 6), A = Math.ceil(ILC.topo + 4) - y0, V = new Float32Array(W * D * A).fill(-1);
+    const sm = (a, b, k) => {
+      const h = Math.max(0, k - Math.abs(a - b)) / k;
+      return Math.min(a, b) - h * h * k * 0.25;
+    };
+    const lo = new Int16Array(W * D).fill(1), hi = new Int16Array(W * D);
+    for (let j = 1; j < D - 1; j++) for (let i = 1; i < W - 1; i++) {
+      const k = j * W + i;
+      if (E[k] < -3) continue;
+      const a = Math.max(1, Math.floor(F[k] - 3) - y0), b = Math.min(A - 2, Math.ceil(Y[k] + 3) - y0);
+      lo[k] = a;
+      hi[k] = b;
+      for (let q = a; q <= b; q++) {
+        const y = q + y0, x = x0 + i, z = z0 + j, e = E[k] + (ilVn(x * 0.33 + y * 0.21, z * 0.33 - y * 0.17) - 0.5) * 1.7 * smooth(mx - 1, mx - 8, x);
+        V[q * W * D + k] = sm(sm(e, Y[k] - y, 1.8), y - F[k], 0.5);
+      }
+    }
+    const P = [], I = new Map(), id = (i, q, j) => q * W * D + j * W + i, K = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]], ED = [];
+    for (let a = 0; a < 8; a++) for (const b of [1, 2, 4]) if (!(a & b)) ED.push([a, a | b]);
+    const f = new Float32Array(8);
+    for (let j = 1; j < D - 2; j++) for (let i = 1; i < W - 2; i++) {
+      const k = j * W + i;
+      if (hi[k] <= 0 && hi[k + 1] <= 0 && hi[k + W] <= 0 && hi[k + W + 1] <= 0) continue;
+      let a0 = 999, b0 = 0;
+      for (const o of [k, k + 1, k + W, k + W + 1]) if (hi[o] > 0) a0 = Math.min(a0, lo[o]), b0 = Math.max(b0, hi[o]);
+      for (let q = Math.max(1, a0 - 1); q <= Math.min(A - 2, b0); q++) {
+        let s = 0;
+        for (let c = 0; c < 8; c++) {
+          f[c] = V[id(i + K[c][0], q + K[c][1], j + K[c][2])];
+          if (f[c] > 0) s++;
+        }
+        if (!s || s === 8) continue;
+        let a = 0, b = 0, c = 0, n = 0;
+        for (const [e, g] of ED) if (f[e] > 0 !== f[g] > 0) {
+          const t = f[e] / (f[e] - f[g]);
+          a += lerp$1(K[e][0], K[g][0], t);
+          b += lerp$1(K[e][1], K[g][1], t);
+          c += lerp$1(K[e][2], K[g][2], t);
+          n++;
+        }
+        I.set(id(i, q, j), P.length / 3);
+        P.push(x0 + i + a / n, y0 + q + b / n, z0 + j + c / n);
+      }
+    }
+    // para cada aresta que cruza a parede, um quadrado com as quatro células vizinhas (eixos x, y, z)
+    const ix = [], eixo = [1, W * D, W];
+    for (const o of I.keys()) for (let a = 0; a < 3; a++) {
+      const ar = V[o] > 0;
+      if (ar === V[o + eixo[a]] > 0) continue;
+      const b = eixo[(a + 1) % 3], c = eixo[(a + 2) % 3], q = [I.get(o - b - c), I.get(o - c), I.get(o), I.get(o - b)];
+      if (q.includes(void 0)) continue;
+      if (ar) q.reverse();
+      ix.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(P, 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    const N = g.attributes.normal.array, c = new Float32Array(P.length), d = new Float32Array(P.length), al1 = ilTela(9075308), al2 = ilTela(6972784), ch = ilTela(9270357);
+    for (let i = 0; i < P.length; i += 3) {
+      const x = P[i], y = P[i + 1], z = P[i + 2], n = [N[i], N[i + 1], N[i + 2]];
+      let q = ilMix(al1, al2, ilVn(x * 0.35 + y * 0.3, z * 0.35 - y * 0.2));
+      if (n[1] > 0.6) q = ilMix(q, ch, 0.5);
+      if (Math.hypot(x - ILC.N.ferro.x, z - ILC.N.ferro.z) < 19 && ilHs(x * 1.4 | 0, (z * 1.4 | 0) + (y | 0) * 7) < 0.1) q = ilTela(14715468);
+      if (Math.hypot(x - ILC.PX, z - ILC.PZ) < 9.6 && n[1] > 0.3) q = ilMix(q, [0.2, 0.12, 0.1], 0.7);
+      const l = this.claro(x, y, z, n), dl = smooth(mx - 46, mx - 1, x) ** 1.7 * (0.62 + 0.3 * Math.max(0, n[1]) + 0.25 * Math.max(0, n[0]));
+      for (let s = 0; s < 3; s++) {
+        c[i + s] = q[s] * l[s];
+        d[i + s] = q[s] * dl;
+      }
+    }
+    // trechos de 40 m, para desenhar só o que a câmera vê
+    const out = new Group(), B = /* @__PURE__ */ new Map();
+    for (let i = 0; i < ix.length; i += 6) {
+      const x = P[ix[i] * 3];
+      if (P[ix[i] * 3] > mx + 0.4 || P[ix[i + 2] * 3] > mx + 0.4) continue;
+      const k = Math.floor((x - x0) / 40) + "," + (P[ix[i] * 3 + 2] < IL.boca[1] - 24 ? 1 : 0);
+      (B.get(k) ?? B.set(k, []).get(k)).push(ix[i], ix[i + 1], ix[i + 2], ix[i + 3], ix[i + 4], ix[i + 5]);
+    }
+    for (const l of B.values()) {
+      const mp = /* @__PURE__ */ new Map(), p2 = [], n2 = [], c2 = [], a2 = [], i2 = [];
+      for (const v of l) {
+        let w = mp.get(v);
+        if (w === void 0) {
+          mp.set(v, w = p2.length / 3);
+          for (let s = 0; s < 3; s++) p2.push(P[v * 3 + s]), n2.push(N[v * 3 + s]), c2.push(c[v * 3 + s]), a2.push(d[v * 3 + s]);
+        }
+        i2.push(w);
+      }
+      const o = new BufferGeometry();
+      o.setAttribute("position", new Float32BufferAttribute(p2, 3));
+      o.setAttribute("normal", new Float32BufferAttribute(n2, 3));
+      o.setAttribute("color", new Float32BufferAttribute(c2, 3));
+      o.setAttribute("aA", new Float32BufferAttribute(a2, 3));
+      o.setIndex(i2);
+      const m = new Mesh(o, mat2);
+      m.matrixAutoUpdate = false;
+      out.add(m);
+    }
+    return out;
+  },
+  /** Tudo que fica dentro: paredes, tochas, escoras, estalactites, cristais, lago e lava. */
+  faz(dry) {
+    const M = ilMats(dry), G2 = new Group(), N = ILC.N, r = makeRng(77);
+    const mal = this.malha(M.cava);
+    G2.add(mal);
+    const o = new ILPecas(), L = (x, y, z) => this.claro(x, y, z).map((v) => v + 0.05);
+    for (const [x, y, z] of this.toc) {
+      o.cx(ilTela(3810323), 0.16, 1.5, 0.16, x, y - 0.1, z, 0.3, 0, 0, [1, 0.9, 0.8]);
+      o.cx([1, 0.62, 0.16], 0.3, 0.34, 0.3, x, y + 1.4, z, 0.5);
+      o.cx([1, 0.88, 0.5], 0.15, 0.24, 0.15, x, y + 1.72, z, 0.2);
+    }
+    for (const [a, b, t] of [["boca", "desce", 0.05], ["boca", "desce", 0.6], ["desce", "curva", 0.15], ["desce", "curva", 0.65], ["curva", "entra", 0.3]]) {
+      const p = N[a], q = N[b], x = lerp$1(p.x, q.x, t), z = lerp$1(p.z, q.z, t), an = Math.atan2(q.x - p.x, q.z - p.z), sx = Math.cos(an), sz = -Math.sin(an), y = ILC.chao(x, z), l = L(x, y + 2, z).map((v) => v * 1.2 + 0.25 * smooth(IL.boca[0] - 40, IL.boca[0], x));
+      for (const k of [-2.7, 2.7]) o.cx(ilTela(7030055), 0.34, 4, 0.34, x + sx * k, ILC.chao(x + sx * k, z + sz * k) - 0.3, z + sz * k, an, 0, 0, l);
+      o.cx(ilTela(8212784), 6.2, 0.36, 0.42, x, y + 3.55, z, an, 0, 0, l);
+    }
+    // estalactites e estalagmites
+    for (const [k, n] of [["ferro", 40], ["lago", 46], ["cristal", 26], ["lava", 30]]) for (let i = 0; i < n; i++) {
+      const c = N[k], a = r() * TAU, q = Math.sqrt(r()) * c.r * 0.95, x = c.x + Math.cos(a) * q, z = c.z + Math.sin(a) * q, e = ILC.e(x, z), cima = r() < 0.72;
+      if (e < 1 || !cima && (e > 4 || k === "lava" && Math.hypot(x - ILC.PX, z - ILC.PZ) < 9.5)) continue;
+      const h = cima ? 1.2 + r() * 3 : 0.8 + r() * 1.8, w = 0.35 + r() * 0.5, y = cima ? ILC.teto(x, z) - h + 0.9 : ILC.chao(x, z) - 0.2, g = new ConeGeometry(w, h, 6).toNonIndexed();
+      g.computeVertexNormals();
+      if (cima) g.rotateX(Math.PI);
+      o.poe(g, [0.6, 0.53, 0.48], x, y + h / 2, z, L(x, y + h / 2 + (cima ? -1 : 1), z));
+    }
+    // cristais
+    const ponta = (x, z, cor, h, w, tx, tz) => {
+      const y = ILC.chao(x, z) - 0.25, g = new CylinderGeometry(w * 0.8, w, h, 6).toNonIndexed(), t = new ConeGeometry(w * 0.8, w * 2.2, 6).toNonIndexed();
+      t.translate(0, h / 2 + w * 1.1, 0);
+      for (const q of [g, t]) {
+        q.translate(0, h / 2, 0);
+        q.applyMatrix4(ILPecas.M.makeRotationFromEuler(ILPecas.E.set(tx, 0, tz)));
+        q.computeVertexNormals();
+        o.poe(q, q === t ? cor.map((v) => Math.min(1, v * 1.35)) : cor, x, y, z, [1, 1, 1]);
+      }
+    };
+    const CR = [10119167, 5228799, 16743120].map(ilTela);
+    for (let i = 0; i < 26; i++) {
+      const c = i < 19 ? N.cristal : N.lago, a = i * 2.4, q = c.r * (0.74 + r() * 0.16), x = c.x + Math.cos(a) * q, z = c.z + Math.sin(a) * q;
+      if (ILC.e(x, z) < 0.7 || ILC.e(x, z) > 5) continue;
+      for (let j = 0; j < 3; j++) ponta(x + (j ? Math.cos(j * 2.6 + a) * 0.6 : 0), z + (j ? Math.sin(j * 2.6 + a) * 0.6 : 0), CR[i < 19 ? i % 3 : 1], (1 + r() * 2.2) * (j ? 0.55 : 1), 0.24 + r() * 0.12, (r() - 0.5) * 0.9, (r() - 0.5) * 0.9);
+    }
+    G2.add(new Mesh(o.geo(true), M.prop));
+    const lago = new Mesh(new CircleGeometry(14, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 1220266, transparent: true, opacity: 0.74, map: dry ? null : ilGrao(), depthWrite: false }));
+    lago.position.set(ILC.LX, ILC.LN, ILC.LZ);
+    lago.renderOrder = 2;
+    const lv = new CircleGeometry(ILC.PR + 1.6, 36).rotateX(-Math.PI / 2), n = lv.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) a[i * 3] = 1;
+    lv.setAttribute("aA", new BufferAttribute(a, 3));
+    lv.setAttribute("color", new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    const lava = new Mesh(lv, M.chao);
+    lava.position.set(ILC.PX, ILC.PN, ILC.PZ);
+    G2.add(lago, lava);
+    return G2;
+  }
+};
+/* ---------- rio do alto, cachoeira, espuma e névoa ---------- */
+class ILQueda {
+  constructor(hf, dry) {
+    const M = ilMats(dry), p = [], a = [], ix = [], R = IL.alto, S = IL.altoS, QZ = 211;
+    const fila = (x, y, z, nx, nz, hw, tau, cai) => {
+      const k = p.length / 3;
+      for (let j = 0; j <= 8; j++) {
+        const e = j / 4 - 1, X = x + nx * hw * e, Z = z + nz * hw * e;
+        p.push(X, typeof y === "function" ? y(X, Z, e) : y, Z);
+        a.push(e, tau, cai);
+      }
+      if (k) for (let j = 0; j < 8; j++) ix.push(k - 9 + j, k - 8 + j, k + j, k + j, k - 8 + j, k + 1 + j);
+    };
+    let tau = 0, X0 = 0, ns = 0, lip = 0;
+    {
+      const dx = R[1][0] - R[0][0], dz = R[1][1] - R[0][1], l = Math.hypot(dx, dz);
+      for (let k = 5; k > 0; k--) fila(R[0][0] - dx / l * k * 1.4, IL.nivAlto(0), R[0][1] - dz / l * k * 1.4, -dz / l, dx / l, Math.sqrt(Math.max(0.3, 150 - (k * 2.4) ** 2)), tau += 0.4, 0);
+    }
+    for (let k = 0; k < R.length - 1; k++) {
+      const q = R[k], w = R[Math.max(0, k - 1)], v = R[k + 1], dx = v[0] - w[0], dz = v[1] - w[1], l = Math.hypot(dx, dz), s = S[k];
+      if (k > 20 && hf.surf(q[0] - 1.5, q[1]) < IL.nivAlto(s) - 2.6) break;
+      // passos menores perto da borda
+      const larg = Math.min(IL.larAlto(s) + 2.2, 12);
+      fila(q[0], IL.nivAlto(s), q[1], -dz / l, dx / l, larg, tau, 0);
+      tau += (S[k + 1] - S[k]) / 5;
+      X0 = q[0];
+      ns = IL.nivAlto(s);
+      lip = larg;
+    }
+    let y0 = ns;
+    for (let k = 1; k < 160; k++) {
+      const x = X0 - k * 0.3, b = ns - 0.33 * (k * 0.3) ** 2, m = Math.max(IL.MAR - 0.1, Math.max(b, hf.surf(x, QZ) + 0.5)), ds = Math.hypot(0.3, y0 - m), v = Math.sqrt(6 + 20 * Math.max(0, ns - m)), cai = smooth(0.4, 4, ns - m);
+      tau += ds / v * 0.9;
+      fila(x, (X, Z, e) => Math.max(IL.MAR - 0.1, Math.max(b, hf.surf(X, Z) + 0.4) - Math.abs(e) * 0.4 * cai), QZ, 0, -1, lerp$1(lip, 8.5, cai), tau, cai);
+      y0 = m;
+      this.x = x;
+      if (m <= IL.MAR) break;
+    }
+    this.z = QZ;
+    const g = new BufferGeometry();
+    g.setAttribute("position", new Float32BufferAttribute(p, 3));
+    g.setAttribute("aA", new Float32BufferAttribute(a, 3));
+    g.setAttribute("color", new Float32BufferAttribute(new Float32Array(p.length).fill(1), 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    const n = g.attributes.normal;
+    for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+    const m = new Mesh(g, M.agua);
+    m.renderOrder = 3;
+    const e = new PlaneGeometry(46, 46).rotateX(-Math.PI / 2), q = e.attributes.position, c = [];
+    for (let i = 0; i < q.count; i++) c.push(q.getX(i) / 23, q.getZ(i) / 23, 0);
+    e.setAttribute("aA", new Float32BufferAttribute(c, 3));
+    e.setAttribute("color", new Float32BufferAttribute(new Float32Array(c.length).fill(1), 3));
+    const esp = new Mesh(e, M.espuma);
+    esp.position.set(this.x - 1, IL.MAR + 0.06, QZ);
+    esp.renderOrder = 4;
+    this.group.add(m, esp);
+    const NV = dry ? 14 : 44, NG = dry ? 0 : 70, dot = softDot(), pts = (k, size, op) => {
+      const g2 = new BufferGeometry();
+      g2.setAttribute("position", new BufferAttribute(new Float32Array(k * 3), 3));
+      const o = new Points(g2, new PointsMaterial({ map: dot, size, transparent: true, opacity: op, depthWrite: false, color: 15924223 }));
+      o.frustumCulled = false;
+      o.renderOrder = 5;
+      this.group.add(o);
+      return o;
+    };
+    this.nev = pts(NV, 15, 0.3);
+    this.got = NG ? pts(NG, 0.9, 0.9) : null;
+  }
+  group = new Group();
+  anda(t, dia) {
+    const X = this.x, Z = this.z, W = IL.MAR, p = this.nev.geometry.attributes.position, n = p.count;
+    for (let k = 0; k < n; k++) {
+      const f = (t * 0.13 + ilHs(k, 1)) % 1, a = ilHs(k, 2) * TAU, r = 2 + f * (8 + ilHs(k, 3) * 11);
+      p.setXYZ(k, X - 3 + Math.cos(a) * r - f * 5, W - 2 + f * (8 + ilHs(k, 4) * 17), Z + Math.sin(a) * r * 1.1);
+    }
+    p.needsUpdate = true;
+    this.nev.material.color.setScalar(0.12 + 0.85 * dia);
+    if (!this.got) return;
+    const q = this.got.geometry.attributes.position;
+    for (let k = 0; k < q.count; k++) {
+      const d = 0.9 + ilHs(k, 5) * 0.7, z = t / d + ilHs(k, 6), c = Math.floor(z), u = (z - c) * d, a = ilHs(k, c) * TAU, v = 2 + ilHs(c, k) * 5;
+      q.setXYZ(k, X - 1 + Math.cos(a) * v * u, W + (5 + ilHs(k, c + 3) * 7) * u - 9.8 * u * u, Z + (ilHs(c, k + 4) - 0.5) * 13 + Math.sin(a) * v * u);
+    }
+    q.needsUpdate = true;
+    this.got.material.color.setScalar(0.15 + 0.85 * dia);
+  }
+}
+/* ---------- marcos: navio, acampamento, pirâmide, colunas e boca da caverna ---------- */
+function ilMarcos(w, scene) {
+  const hf = w.hf, solido = (x, z, r) => w.spatial.add({ x, z, r, kind: "ilha", solid: () => true });
+  const poe = (o, x, y, z, ry = 0, rz = 0) => {
+    const m = new Mesh(o.geo(), flatMat());
+    m.position.set(x, y, z);
+    m.rotation.set(0, ry, rz);
+    m.castShadow = m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
+    scene.add(m);
+    return m;
+  };
+  // navio partido
+  {
+    const o = new ILPecas(), M1 = 7030055, M2 = 8212784, M3 = 9133368, E2 = 5979938;
+    for (let k = -8; k <= 8; k++) {
+      const q = k > 4 ? 8.4 - k : 3.3, s = k > 4 ? (k - 4) * 0.45 : k < -5 ? 0.3 : 0;
+      if (k === -2 || k === 1) {
+        o.cx(E2, 0.4, 0.5, q * 2, k * 1.15, s, 0);
+        continue;
+      }
+      o.cx(M1, 1.12, 0.5, q * 2 - 0.8, k * 1.15, s, 0);
+      for (const e of [-1, 1]) if (!(e > 0 && k < 0 && k > -6)) {
+        const h = 2.2 + (k < -4 ? 1.5 : 0) + (ilHs(k + 9, e + 3) - 0.5) * 0.6;
+        o.cx(k % 2 ? M2 : M3, 1.12, h, 0.25, k * 1.15, s + 0.35, e * q, 0, e * 0.16);
+      }
+    }
+    for (const x of [-7.5, -6.4, -5.3]) o.cx(M3, 1.05, 0.16, 6.2, x, 2.7, 0);
+    o.cx(E2, 0.5, 9.5, 0.5, -0.4, 0.3, 0, 0, 0, 0.1);
+    o.cx(E2, 0.25, 0.25, 7, -1.2, 7.6, 0, 0, 0, 0.1);
+    for (let i = 0; i < 5; i++) o.cx(15655880, 0.08, 1 + i % 2 * 0.5, 1.15, -0.9, 6 - i * 0.12, -2.8 + i * 1.35, 0, 0, 0.12);
+    const [X, Z] = IL.navio, y = hf.surf(X, Z);
+    poe(o, X, y - 0.5, Z, 0.5, 0.07);
+    for (let k = -3; k <= 3; k++) solido(X + Math.cos(0.5) * k * 2.7, Z - Math.sin(0.5) * k * 2.7, 2.9);
+    const c = new ILPecas();
+    for (const [a, b, s, r] of [[-15, -6, 1, 0.3], [-17, -4, 0.8, 1], [13, -8, 1.1, 0.6], [15, -9.5, 0.7, 0.2], [-6, -13, 0.9, 0.9]]) c.cx(10119998, s, s, s, a, hf.surf(X + a, Z + b) - 0.12, b, r), c.cx(7030055, s + 0.06, 0.1, s + 0.06, a, hf.surf(X + a, Z + b) + s * 0.4, b, r);
+    for (const [a, b, r] of [[-11, 3, 0.4], [10, 2, 1.2], [-20, -9, 2]]) c.cx(9133368, 2.6, 0.12, 0.4, a, Math.max(IL.MAR, hf.surf(X + a, Z + b)), b, r, 0.06);
+    poe(c, X, 0, Z);
+  }
+  // abrigo de palha e fogueira apagada do acampamento
+  {
+    const [X, Z] = IL.abrigo, o = new ILPecas(), y = hf.surf(X, Z);
+    for (const [a, b] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) o.cx(7030055, 0.2, 2.4, 0.2, a, hf.surf(X + a, Z + b) - y - 0.2, b);
+    for (let k = 0; k < 4; k++) o.cx(k % 2 ? 12163660 : 13479004, 4.6 - k * 1.25, 0.32, 4.6 - k * 0.5, 0, 2.2 + k * 0.32, 0);
+    for (let k = 0; k < 7; k++) o.cx(9275265, 0.36, 0.28, 0.32, 5 + Math.cos(k * 0.9) * 0.75, hf.surf(X + 5, Z + 1) - y - 0.05, 1 + Math.sin(k * 0.9) * 0.75, k);
+    o.cx(2894892, 0.9, 0.14, 0.2, 5, hf.surf(X + 5, Z + 1) - y, 1, 0.5);
+    o.cx(3812898, 0.9, 0.14, 0.2, 5, hf.surf(X + 5, Z + 1) - y + 0.1, 1, 2);
+    poe(o, X, y, Z);
+    for (const [a, b] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) solido(X + a, Z + b, 0.2);
+  }
+  // pirâmide
+  {
+    const P = IL.pir, o = new ILPecas(), r = makeRng(5);
+    for (let k = 0; k < P.n; k++) {
+      const s = 2 * (P.b - P.a * k), y = P.d * k;
+      o.cx(k % 2 ? 10263680 : 11184799, s, P.d + (k ? 0 : 3), s, 0, y - (k ? 0 : 3), 0);
+      o.cx(9211010, s + 0.5, 0.45, s + 0.5, 0, y + P.d - 0.45, 0);
+      for (let j = 0; j < 11; j++) {
+        const a = (r() - 0.5) * (s - 3), f = j % 2 ? 1 : -1, l = 1 + r() * 3.4, q = f * (s / 2 - 0.55 - r() * 0.8);
+        if (j % 4 > 1 && f > 0 && Math.abs(a) < 5) continue;
+        o.cx(j % 3 ? 6718015 : 5599798, l, 0.14, 1 + r() * 0.8, j % 4 < 2 ? q : a, y + P.d, j % 4 < 2 ? a : q, r() * 0.4);
+        if (j % 3 === 0 && !(j % 4 > 1 && f > 0 && Math.abs(a) < 5)) o.cx(5599798, 0.5 + r() * 0.8, 1 + r() * 1.6, 0.16, a, y + P.d - 2, f * (s / 2 + 0.05));
+      }
+    }
+    const L = P.b + 6, n = 36, H2 = P.d * P.n;
+    for (let j = 0; j < n; j++) {
+      const z = L - (L - 7.2) * (j + 0.5) / n, h = H2 * (j + 0.55) / n;
+      o.cx(j % 2 ? 12171167 : 12895402, 5.8, 1.1, (L - 7.2) / n + 0.05, 0, h - 1.1, z);
+    }
+    for (const e of [-3.3, 3.3]) for (let j = 0; j < 9; j++) o.cx(9211010, 0.8, 2.6, (L - 7.2) / 9 + 0.05, e, H2 * (j + 1) / 9 - 2, L - (L - 7.2) * (j + 0.5) / 9);
+    const y = H2;
+    for (const [a, b] of [[-2.7, -3], [2.7, -3], [-2.7, 2], [2.7, 2]]) o.cx(12171167, 0.9, 3.6, 0.9, a, y, b);
+    o.cx(10855567, 7.4, 0.8, 7.2, 0, y + 3.6, -0.5);
+    o.cx(7179850, 5, 0.7, 4.8, 0, y + 4.4, -0.5);
+    o.cx(9145976, 1.6, 0.9, 1.6, 0, y, -1.6);
+    o.cx(16765756, 0.9, 0.9, 0.9, 0, y + 0.9, -1.6, 0.6);
+    poe(o, P.x, P.y, P.z);
+    for (const [a, b] of [[-2.7, -3], [2.7, -3], [-2.7, 2], [2.7, 2], [0, -1.6]]) solido(P.x + a, P.z + b, 0.7);
+    const c = new ILPecas();
+    for (let k = 0; k < 18; k++) {
+      const a = k / 18 * TAU + 0.17, R = 38 + r() * 7, x = Math.cos(a) * R, z = Math.sin(a) * R + 4, h = 1.6 + r() * 4.6, g = hf.surf(P.x + x, P.z + z) - P.y;
+      if (Math.hypot(P.x + x - IL.vilas[1].x, P.z + z - IL.vilas[1].z) < 19) continue;
+      c.cx(9145976, 1.8, 0.6, 1.8, x, g - 0.2, z, a);
+      c.cx(12171167, 1.15, h, 1.15, x, g + 0.4, z, a, 0, (r() - 0.5) * 0.12);
+      if (h > 4) c.cx(7179850, 1.8, 0.6, 1.8, x, g + h + 0.4, z, a);
+      else c.cx(11184799, 1.1, 1.1, 2.6, x + 2, g - 0.15, z + 1, r() * 3);
+      solido(P.x + x, P.z + z, 1);
+    }
+    poe(c, P.x, P.y, P.z);
+  }
+  // pedras em volta da boca da caverna
+  {
+    const [X, Z, Y] = IL.boca, o = new ILPecas(), R = [9275265, 8352377, 9999246], r = makeRng(12), b = (w2, h, d, x, y, z, a, c = 0, e = 0) => o.cx(R[r() * 3 | 0], w2, h, d, x, y, z, a, c, e);
+    for (const e of [-1, 1]) {
+      b(5.5, 5, 3, -1.6, -0.8, e * 5.9, 0.1 * e);
+      b(3.6, 3, 2.6, 1.6, -0.6, e * 6.6, 0.5 * e, 0, 0.1);
+      b(2.6, 1.8, 2, 4.4, -0.5, e * 7.2, 0.9);
+      b(4.5, 3, 3.4, -2.6, 3.7, e * 5.3, 0.25 * e, 0.12 * e);
+    }
+    b(6.2, 2.7, 7.4, -2.3, 4.15, 0, 0.04, 0.03);
+    b(5.4, 2.4, 6, -3.2, 5.6, -3, 0.2, 0, 0.08);
+    b(5, 2.2, 6.4, -3.6, 5.7, 3, -0.15, 0.05);
+    b(3, 1.6, 3, -0.4, 6.4, 0.6, 0.6);
+    b(4.6, 4.6, 5.8, -3.9, 6.2, -2.6, 0.06);
+    b(4.4, 4.2, 5.8, -3.8, 6.3, 2.7, -0.08);
+    b(3, 2.4, 3.4, -3, 6.2, 5.6, 0.4);
+    b(3, 2.2, 3.2, -3, 6.2, -5.8, -0.3);
+    for (const e of [-3.4, 3.4]) o.cx(7030055, 0.45, 4.2, 0.45, 0.9, -0.2, e);
+    o.cx(8212784, 0.5, 0.5, 8, 0.9, 4, 0);
+    poe(o, X, Y, Z);
+    for (const e of [-1, 1]) {
+      solido(X + 1.6, Z + e * 6.8, 1.7);
+      solido(X + 4.4, Z + e * 7.3, 1.2);
+    }
+  }
+}
+/* ---------- recursos novos da ilha ---------- */
+const IL_PIC = { picareta: 1, picareta_bronze: 2, picareta_ferro: 3, picareta_aco: 4, picareta_titanio: 5 };
+const IL_PIC_NOME = ["", "picareta de pedra", "picareta de bronze", "picareta de ferro", "picareta de aço", "picareta de titânio"];
+const IL_FACA = /* @__PURE__ */ new Set(["faca"]);
+/** tipo do ponto de coleta -> item, nível da picareta, cor da rocha simples (reserva) */
+const IL_COLETA = {
+  min_cobre: { item: "minerio_cobre", nv: 1, cor: [8020574, 14251834] },
+  min_estanho: { item: "minerio_estanho", nv: 1, cor: [7170672, 12173000] },
+  min_carvao: { item: "carvao", nv: 1, cor: [7105644, 2500138] },
+  min_ferro: { item: "minerio_ferro", nv: 2, cor: [7233367, 14256709] },
+  min_enxofre: { item: "enxofre", nv: 2, cor: [8024170, 15128650] },
+  min_salitre: { item: "salitre", nv: 2, cor: [8355196, 15329498] },
+  min_cristal: { item: "cristal", nv: 2, cor: [6052970, 9071856] },
+  min_ouro: { item: "minerio_ouro", nv: 3, cor: [9145976, 15254074] },
+  min_obsidiana: { item: "obsidiana", nv: 3, cor: [2827059, 5521518] },
+  min_titanio: { item: "minerio_titanio", nv: 4, cor: [6053986, 9412533] },
+  seringueira: { item: "latex", faca: true },
+  cipo_sono: { item: "cipo_sono" },
+  castanha: { item: "castanha" },
+  cupim: { item: "insetos" },
+  folhagem: { item: "folhas" }
+};
+const IL_DIA = 600;
+for (const [k, max, regen, label, verb] of [
+  ["min_cobre", 6, 2 * IL_DIA, "Rocha de cobre", "Quebrar"],
+  ["min_estanho", 6, 2 * IL_DIA, "Rocha de estanho", "Quebrar"],
+  ["min_carvao", 7, 2 * IL_DIA, "Rocha de carvão", "Quebrar"],
+  ["min_ferro", 7, 3 * IL_DIA, "Rocha de ferro", "Quebrar"],
+  ["min_enxofre", 6, 2 * IL_DIA, "Rocha de enxofre", "Quebrar"],
+  ["min_salitre", 6, 2 * IL_DIA, "Rocha de salitre", "Quebrar"],
+  ["min_cristal", 5, 4 * IL_DIA, "Cristal", "Quebrar"],
+  ["min_ouro", 4, 4 * IL_DIA, "Rocha de ouro", "Quebrar"],
+  ["min_obsidiana", 5, 3 * IL_DIA, "Obsidiana", "Quebrar"],
+  ["min_titanio", 5, 4 * IL_DIA, "Rocha de titânio", "Quebrar"],
+  ["seringueira", 4, 240, "Seringueira", "Sangrar"],
+  ["cipo_sono", 3, 240, "Cipó-do-sono", "Colher"],
+  ["castanha", 4, 300, "Castanhas caídas", "Catar"],
+  ["cupim", 5, 300, "Cupinzeiro", "Catar insetos do"],
+  ["folhagem", 4, 150, "Folhagem", "Colher"]
+]) RES_INFO[k] ??= { max, regen, label, verb };
+/** Caixas coloridas viram uma geometria para usar em InstancedMesh. */
+function ilCaixas(l) {
+  const o = new ILPecas();
+  for (const b of l) o.cx(...b);
+  const g = o.geo(), n = g.attributes.normal, c = g.attributes.color;
+  for (let i = 0; i < n.count; i++) {
+    const y = n.getY(i), k = y < -0.5 ? 0.62 : y > 0.5 ? 1 : 0.86;
+    c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  }
+  return g;
+}
+function ilRochaSimples(a, b, s) {
+  const r = makeRng(s), l = [[a, 1, 0.75, 0.9, 0, -0.05, 0, 0.1], [a, 0.6, 0.5, 0.6, 0.45, -0.05, 0.2, 0.6], [a, 0.62, 0.45, 0.6, -0.1, 0.62, -0.05, 0.7], [a, 0.5, 0.4, 0.5, -0.45, -0.05, 0.2, 0.3]];
+  for (let i = 0; i < 10; i++) {
+    const q = i * 2.4, y = 0.1 + i * 0.08, d = y > 0.6 ? 0.34 : 0.52;
+    l.push([b, 0.2, 0.2, 0.2, Math.cos(q) * d, y, Math.sin(q) * d, r() * 3, r(), 0]);
+  }
+  return ilCaixas(l);
+}
+/* ---------- vegetação e recursos por pedaço de 64 m ---------- */
+const ilVeg0 = BlockVegetation;
+class ILVeg extends ilVeg0 {
+  constructor(hf, Q) {
+    super(hf, [], [], Q);
+    this.group.add(this.cavG);
+  }
+  cavG = new Group();
+  scatterGround() {
+  }
+  defineKinds() {
+    super.defineKinds();
+    const f = flatMat(), dry = this.Q.dry;
+    for (const [k, d] of Object.entries(IL_COLETA)) if (d.cor) {
+      let geo, m = f;
+      if (typeof MMrocha === "function") ({ geo, mat: m } = MMrocha(k.slice(4)));
+      this.kinds.set(k, { geo: geo ?? ilRochaSimples(d.cor[0], d.cor[1], d.nv * 7 + k.length), mat: m, shadow: true });
+    }
+    const P1 = 12105646, P2 = 9998194;
+    this.kinds.set("t_sering", { geo: ilCaixas([[P1, 0.62, 1.02, 0.62, 0, -0.02, 0], [P2, 0.65, 0.05, 0.4, 0, 0.34, -0.13], [P2, 0.4, 0.09, 0.65, 0.12, 0.52, 0], [P2, 0.65, 0.04, 0.3, 0, 0.7, 0.18], [9274470, 0.64, 0.03, 0.64, 0, -0.01, 0], [P2, 0.66, 0.012, 0.3, 0, 0.17, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.2, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.23, 0.2, 0, 0.5], [15921888, 0.07, 0.07, 0.03, 0, 0.1, 0.32], [4861980, 0.26, 0.035, 0.24, 0, 0.075, 0.42], [15921888, 0.2, 6e-3, 0.18, 0, 0.109, 0.42]]), mat: f, shadow: true });
+    const fl = [];
+    for (let i = 0; i < 7; i++) {
+      const a = i * 0.9;
+      fl.push([i % 2 ? 4882479 : 3954732, 0.34, 0.05, 1.05, Math.sin(a) * 0.5, 0.35 + i % 3 * 0.16, Math.cos(a) * 0.5, a, -0.45]);
+    }
+    this.kinds.set("folhagem", { geo: ilCaixas(fl), mat: f, shadow: false });
+    const cp = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7, h = 0.5 + i % 4 * 0.22;
+      cp.push([i % 2 ? 5195391 : 6114714, 0.09, h, 0.09, Math.sin(a) * 0.34, 0, Math.cos(a) * 0.34, a, 0.2, 0.15], [i % 3 ? 9067222 : 12027090, 0.2, 0.16, 0.2, Math.sin(a) * 0.36, h * 0.92, Math.cos(a) * 0.36, a]);
+    }
+    this.kinds.set("cipo_sono", { geo: ilCaixas(cp), mat: f, shadow: false });
+    this.kinds.set("castanha", { geo: ilCaixas([[6963746, 0.3, 0.28, 0.3, 0, 0, 0, 0.3], [5913114, 0.26, 0.25, 0.26, 0.45, 0, 0.2, 1], [6963746, 0.28, 0.26, 0.28, -0.3, 0, 0.42, 0.7], [9067058, 0.3, 0.1, 0.3, -0.1, 0, -0.45, 0.2], [14206104, 0.1, 0.08, 0.14, -0.06, 0.08, -0.42, 0.9], [5913114, 0.26, 0.24, 0.26, 0.3, 0, -0.35, 2]]), mat: f, shadow: false });
+    this.kinds.set("cupim", { geo: ilCaixas([[9065010, 1.1, 0.7, 1, 0, -0.1, 0, 0.2], [8210986, 0.8, 0.7, 0.75, 0.05, 0.5, 0, 0.7], [9065010, 0.5, 0.6, 0.5, -0.02, 1.1, 0.04, 0.3], [4465176, 0.14, 0.14, 0.1, 0.2, 0.4, 0.5], [4465176, 0.12, 0.12, 0.1, -0.25, 0.9, 0.36]]), mat: f, shadow: true });
+    void dry;
+  }
+  chunkAt(x, z) {
+    return this.fixo ?? super.chunkAt(x, z);
+  }
+  finish(c) {
+    for (const _ of this.fecha(c)) ;
+  }
+  /** O mesmo finish do jogo, um tipo de planta por vez. */
+  *fecha(c) {
+    const L = [...c.lists], C2 = c.colors;
+    c.lists = /* @__PURE__ */ new Map();
+    c.colors = /* @__PURE__ */ new Map();
+    for (const [k, l] of L) {
+      super.finish({ lists: new Map([[k, l]]), colors: C2, meshes: c.meshes, group: c.group, ground: c.ground });
+      if (this.semSombra) c.meshes.get(k).castShadow = false;
+      yield;
+    }
+  }
+  matDe(n) {
+    const f = n.amt >= 1 ? n.type.startsWith("min_") ? 0.62 + 0.38 * n.amt / n.max : 1 : 0;
+    this.q.setFromAxisAngle(this.up, n.ry);
+    return new Matrix4().compose(this.v.set(n.x, n.y - (n.type.startsWith("min_") ? 0.08 : 0), n.z), this.q, this.s.setScalar(n.s * f));
+  }
+  addNode(n) {
+    const c = n.c;
+    this.fixo = c;
+    if (!IL_COLETA[n.type]) super.addNode(n);
+    else if (n.type === "seringueira") {
+      this.q.setFromAxisAngle(this.up, n.ry);
+      const t = new Matrix4().compose(this.v.set(n.x, n.y - 0.2, n.z), this.q, this.s.set(1, n.h, 1)), k = new Matrix4().compose(this.v.set(n.x, n.y + n.h - 1, n.z), this.q, this.s.setScalar(1.05));
+      this.put(c, "t_sering", t);
+      this.put(c, "c_tropical0", k, new Color(1.05, 1.12, 0.8));
+      this.slots.set(n, []);
+    } else this.slots.set(n, [{ key: n.type, i: this.put(c, n.type, this.matDe(n), n.luz) }]);
+    this.fixo = null;
+  }
+  update(n) {
+    const c = n.c;
+    if (!c || !c.pronto) return;
+    if (IL_COLETA[n.type]) {
+      const s = this.slots.get(n)?.[0], im = s && c.meshes.get(s.key);
+      if (!im) return;
+      im.setMatrixAt(s.i, this.matDe(n));
+      im.instanceMatrix.needsUpdate = true;
+      return;
+    }
+    this.fixo = c;
+    super.update(n);
+    this.fixo = null;
+  }
+}
+BlockVegetation = class extends ilVeg0 {
+  constructor(hf, nodes, deco, Q) {
+    if (hf.ilha) return new ILVeg(hf, Q);
+    super(hf, nodes, deco, Q);
+  }
+};
+/** Cria e recolhe o mundo em volta do jogador. */
+class ILMundo {
+  constructor(g) {
+    this.g = g;
+    this.w = g.world;
+    this.hf = g.world.hf;
+    this.veg = g.veg;
+  }
+  ped = /* @__PURE__ */ new Map();
+  /** recursos mexidos: id -> [quantidade, tempo que falta, quando] */
+  mud = /* @__PURE__ */ new Map();
+  /** terrenos limpos por construções: [x, z, raio] */
+  limpos = [];
+  bichos = /* @__PURE__ */ new Map();
+  mortos = /* @__PURE__ */ new Map();
+  /** quantos de cada grupo já foram domados (não nascem de novo) */
+  levados = /* @__PURE__ */ new Map();
+  agora() {
+    return (this.g.day + this.g.t) * IL_DIA;
+  }
+  limpo(x, z, r) {
+    for (const q of this.limpos) if (Math.hypot(q[0] - x, q[1] - z) < q[2] + r + 0.5) return true;
+    return false;
+  }
+  no(c, i, type, x, z, o = {}) {
+    const n = { id: ((c.ix + 16) * 32 + c.iz + 16) * 1024 + i, type, x, z, y: this.hf.surf(x, z), s: 1, h: 0, ry: 0, amt: RES_INFO[type]?.max ?? 1, max: RES_INFO[type]?.max ?? 1, regenT: 0, r: 0, idx: i, c, ...o };
+    const m = this.mud.get(n.id);
+    if (m) {
+      const el2 = this.agora() - m[2], R = RES_INFO[type];
+      n.amt = m[0];
+      n.regenT = m[1];
+      if (type === "bush" || type === "clay") n.amt = Math.min(n.max, n.amt + el2 * n.max / R.regen);
+      else if (n.amt < 1) {
+        n.regenT -= el2;
+        if (n.regenT <= 0) n.amt = n.max;
+      }
+    }
+    return n;
+  }
+  /** Sorteia o que nasce em cada quadrado de 4 m do pedaço. */
+  *semeia(c) {
+    const { hf, w, g } = this, r = makeRng((c.ix + 40) * 7919 + (c.iz + 40) * 104729 + 13), r2 = makeRng((c.ix + 40) * 15485863 + (c.iz + 40) * 32452843 + 5), fill = g.Q.forestFill, X0 = c.ix * 64, Z0 = c.iz * 64, P = IL.pir;
+    c.nodes = [];
+    c.deco = [];
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+      if ((i & 7) === 0) yield;
+      const x = X0 + i * 4 + 0.7 + r() * 2.6, z = Z0 + j * 4 + 0.7 + r() * 2.6, u = r(), a = r(), b1 = r(), d1 = r(), u2 = r2(), a2 = r2(), b2 = r2(), d2 = r2(), y = hf.surf(x, z), b = hf.gr(hf.m.B, x, z), k = j * 16 + i;
+      if (y < -1.1 || hf.gr(hf.m.TR, x, z) < 3.4 || hf.gr(hf.m.L, x, z) > 4) continue;
+      const inc = hf.slope(x, z, 1.5);
+      if (inc > 1.5) continue;
+      let vila = 99;
+      for (const s of hf.sites) vila = Math.min(vila, Math.hypot(s.x - x, s.z - z) - s.r);
+      if (vila < 4 || Math.abs(x - IL.boca[0]) < 22 && Math.abs(z - IL.boca[1]) < 12 || Math.abs(x - P.x) < P.b + 5 && z > P.z - P.b - 5 && z < P.z + P.b + 14 || Math.hypot(x - IL.navio[0], z - IL.navio[1]) < 13 || Math.hypot(x - IL.abrigo[0] - 2, z - IL.abrigo[1]) < 7.5) continue;
+      const rd = hf.riverDist(x, z), alto = b === 4 && y > 60;
+      if (alto && x > 290 && x < 610 && z > 190 && z < 330 && ilRioAlto(x, z)[0] < 1.6) continue;
+      if (y < IL.MAR + 0.35 && !(b === 3 && y > -1)) continue;
+      const mata = ilFb(x * 0.03 + 7, z * 0.03), campo = ilCampo(x, z), clar = smooth(0.24, 0.36, ilVn(x * 0.022 + 60, z * 0.022)), den = (0.35 + 0.8 * mata) * (0.12 + 0.88 * clar) * (1 - campo * 0.9), longe = smooth(640, 120, z), molhado = y < IL.MAR + 0.35;
+      // tabela da região: [tipo, chance por quadrado]
+      let T, est = "tropical", td = 0;
+      if (b === 1) {
+        T = [["tree", y > 1.2 ? 0.045 : 0], ["rock", 0.03], ["bush", y > 1 ? 0.03 : 0], ["folhagem", y > 1.4 ? 0.01 : 0]];
+        est = "palmeira";
+        td = y > 1.5 ? 0.05 : 0;
+      } else if (b === 3) {
+        T = [["tree", molhado ? 0.07 : 0.14 * (0.4 + mata)], ["clay", !molhado && y < 1.7 ? 0.075 : 0], ["bush", molhado ? 0 : 0.04], ["rock", molhado ? 0 : 0.012], ["min_ferro", molhado ? 0 : 25e-4], ["folhagem", molhado ? 0 : 0.012], ["cipo_sono", molhado ? 0 : 4e-3]];
+        est = a < 0.2 ? "emergente" : a < 0.68 ? "tropical" : "palmeira";
+        td = molhado ? 0.12 : 0.3 * (0.4 + mata);
+      } else if (alto) {
+        T = [["tree", 0.03], ["bush", 0.03], ["rock", 0.028], ["min_ferro", 0.013], ["min_cobre", 0.014], ["min_estanho", 0.01], ["min_carvao", 0.012]];
+        td = 0.05 * mata;
+      } else if (b === 4) {
+        T = [["tree", 0.06 * mata + 0.02], ["bush", 0.03], ["rock", 0.03], ["min_ferro", 7e-3], ["min_cobre", 0.012], ["min_estanho", 8e-3], ["min_carvao", 0.01], ["cupim", 3e-3]];
+        td = 0.16 * mata;
+      } else if (b === 5) {
+        T = [["tree", 0.05 * mata], ["bush", 0.03], ["rock", 0.04], ["min_ferro", 9e-3], ["min_carvao", 6e-3], ["min_cobre", 4e-3], ["min_salitre", 2e-3]];
+        td = 0.09 * mata;
+      } else if (b === 6) {
+        const R = Math.hypot(x - P.x, z - P.z);
+        T = [["tree", R > 60 ? 0.05 : 0.014], ["bush", 0.03], ["rock", 0.02], ["min_ouro", R > 34 ? 9e-3 : 0], ["min_ferro", 4e-3], ["folhagem", 0.01]];
+        td = R > 60 ? 0.14 : 0.02;
+      } else if (b === 7) {
+        const f = y > 20 ? 0 : 1 - y / 24;
+        T = [["tree", 0.09 * f], ["bush", 0.03 * f], ["rock", 0.014], ["min_ferro", 0.013], ["min_obsidiana", y > 22 ? 0.011 : 2e-3], ["min_titanio", y > 60 ? 8e-3 : 0], ["min_enxofre", y > 30 ? 4e-3 : 0]];
+        td = 0.24 * f;
+      } else {
+        T = [["tree", 0.25 * den], ["bush", 0.05], ["rock", 9e-3], ["min_ferro", 8e-4 + 42e-4 * longe], ["seringueira", 0.011 * den], ["cipo_sono", 0.011 * mata], ["castanha", 7e-3 * den], ["cupim", 4e-3 + campo * 0.01], ["folhagem", 0.016 * den], ["min_cobre", 1e-3 * longe], ["min_carvao", 1e-3 * longe]];
+        est = a < 0.24 ? "emergente" : a < 0.8 ? "tropical" : "palmeira";
+        td = 0.36 * den;
+      }
+      let q = u, t = null;
+      for (const [id, p] of T) {
+        if (q < p) {
+          t = id;
+          break;
+        }
+        q -= p;
+      }
+      const min = t && t.startsWith("min_");
+      if (t && !(t === "tree" && inc > 1) && !(t !== "tree" && t !== "rock" && !min && inc > 0.8)) {
+        const o = { ry: Math.floor(d1 * 4) * Math.PI / 2 };
+        if (t === "tree") Object.assign(o, { style: est, s: 0.8 + b1 * 0.6, h: treeHeight(est, () => d1), r: est === "emergente" ? 1.1 : 0.45 });
+        else if (t === "rock") o.s = (b === 1 ? 0.4 : 0.6) + b1 * (b === 1 ? 0.4 : 1), o.r = 0.85 * o.s;
+        else if (t === "bush") o.s = 0.6 + b1 * 0.45, o.r = 0.7 * o.s;
+        else if (t === "clay") o.s = 0.8 + b1 * 0.5, o.r = 0.8 * o.s;
+        else if (min) o.s = 0.85 + b1 * (b === 7 || b === 4 ? 1 : 0.55), o.ry = d1 * TAU, o.r = 0.72 * o.s;
+        else if (t === "seringueira") o.h = 8 + b1 * 3, o.r = 0.4;
+        else if (t === "cupim") o.s = 0.7 + b1 * 0.5, o.r = 0.5 * o.s;
+        else o.s = 0.85 + b1 * 0.4, o.r = 0.4;
+        c.nodes.push(this.no(c, k, t, x, z, o));
+        continue;
+      }
+      if (t || inc > 1 || u2 > Math.min(0.72, td * fill * 0.9)) continue;
+      const e2 = b === 1 ? "palmeira" : b === 2 || b === 3 ? a2 < 0.24 ? "emergente" : a2 < 0.82 ? "tropical" : "palmeira" : "tropical";
+      if (this.limpo(x, z, 0.45)) continue;
+      c.deco.push(this.no(c, 512 + k, "tree", x, z, { style: e2, s: 0.8 + b2 * 0.6, h: treeHeight(e2, () => d2), ry: Math.floor(d2 * 4) * Math.PI / 2, r: e2 === "emergente" ? 1.1 : 0.45, amt: 1, max: 1, deco: true }));
+    }
+    for (const n of c.deco) if (this.mud.has(n.id) && n.amt >= 1) n.amt = 1;
+    for (const l of [c.nodes, c.deco]) for (const n of l) n.col = w.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: ilSolido(n) });
+  }
+  /** Plantinhas do chão. */
+  *capim(c) {
+    const Q = this.g.Q, hf = this.hf, N = Math.round(1575 * Q.undergrowth), V = this.veg;
+    const r = makeRng((c.ix + 40) * 6151 + (c.iz + 40) * 12289 + 3);
+    for (let k = 0; k < N; k++) {
+      if (k % 48 === 47) {
+        V.fixo = null;
+        yield;
+      }
+      const x = c.ix * 64 + Math.floor(r() * 64) + 0.2 + r() * 0.6, z = c.iz * 64 + Math.floor(r() * 64) + 0.2 + r() * 0.6, p = r(), roll = r(), s = 0.7 + r() * 0.6, g = r() * Math.PI, t = 0.85 + r() * 0.3, b = hf.gr(hf.m.B, x, z);
+      if (b === 1 || b === 0 || hf.gr(hf.m.TR, x, z) < 1.8) continue;
+      const y = hf.surf(x, z);
+      if (y < IL.MAR + 0.7 || p > (b === 7 ? y < 18 ? 0.5 : 0 : b === 4 || b === 5 ? 0.55 : b === 6 ? 0.4 : 1) || hf.slope(x, z) > 0.9) continue;
+      if (hf.sites.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.85) || b === 4 && y > 60 && ilRioAlto(x, z)[0] < 1) continue;
+      const mata = ilFb(x * 0.03 + 7, z * 0.03) > 0.46 && ilCampo(x, z) < 0.4, key = mata ? roll < 0.55 ? "g_fern" : roll < 0.95 ? "g_grass" : "g_flower" : roll < 0.84 ? "g_grass" : roll < 0.92 ? "g_flower" : roll < 0.97 ? "g_flower2" : "g_fern";
+      V.q.setFromAxisAngle(V.up, g);
+      V.fixo = c;
+      V.put(c, key, new Matrix4().compose(V.v.set(x, y - 0.03, z), V.q, V.s.setScalar(s)), new Color().setScalar(t));
+    }
+    V.fixo = null;
+  }
+  /** Faz um pedaço inteiro aos poucos: quem chama decide quanto tempo gastar. */
+  *obra(k, ix, iz) {
+    const V = this.veg;
+    let c = this.ped.get(k), n = 0;
+    if (!c) {
+      c = V.chunkAt(ix * 64 + 32, iz * 64 + 32);
+      Object.assign(c, { ix, iz });
+      this.ped.set(k, c);
+      yield* this.semeia(c);
+      for (const l of [c.nodes, c.deco]) for (const q of l) {
+        V.addNode(q);
+        if (++n % 16 === 0) yield;
+      }
+      yield* V.fecha(c);
+      c.pronto = true;
+      this.w.nodes.push(...c.nodes);
+      this.w.deco.push(...c.deco);
+      if (this.g.perfShadows) this.g.perfShadows.dirty = true;
+      return;
+    }
+    yield* this.capim(c);
+    yield* V.fecha(c);
+    c.capim = true;
+  }
+  guarda(n) {
+    if (n.amt < n.max) this.mud.set(n.id, [Math.round(n.amt * 10) / 10, Math.round(n.amt < 1 && !n.regenT ? 2 * IL_DIA : n.regenT), Math.round(this.agora())]);
+    else this.mud.delete(n.id);
+  }
+  tira(k, c) {
+    const V = this.veg, fora = new Set(c.nodes), fd = new Set(c.deco);
+    for (const l of [c.nodes, c.deco]) for (const n of l) {
+      this.guarda(n);
+      this.w.spatial.remove(n.col);
+      V.slots.delete(n);
+    }
+    this.w.nodes = this.w.nodes.filter((n) => !fora.has(n));
+    this.w.deco = this.w.deco.filter((n) => !fd.has(n));
+    for (const im of c.meshes.values()) im.dispose();
+    V.group.remove(c.group, c.ground);
+    V.chunks.delete(k);
+    this.ped.delete(k);
+    if (this.g.perfShadows) this.g.perfShadows.dirty = true;
+  }
+  /** tudo = true: cria já o que falta (começo da partida e teletransporte); senão gasta uns 1,5 ms por vez. */
+  segue(px, pz, tudo) {
+    const D = this.g.Q.viewDist, R = D + 46, Rc = Math.min(D, 75) + 50, c0 = Math.floor(px / 64), d0 = Math.floor(pz / 64), n = Math.ceil(R / 64), falta = [];
+    if (this.fazendo) {
+      // termina antes o que já começou
+      const t0 = performance.now();
+      while (tudo || performance.now() - t0 < 1.5) if (this.fazendo.next().done) {
+        this.fazendo = null;
+        break;
+      }
+      if (this.fazendo || !tudo) return;
+    }
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const ix = c0 + i, iz = d0 + j, d = Math.hypot(ix * 64 + 32 - px, iz * 64 + 32 - pz);
+      if (d > R || ix < -16 || iz < -16 || ix > 15 || iz > 15) continue;
+      const k = ix + "," + iz, c = this.ped.get(k);
+      if (!c) falta.push([d, ix, iz, k]);
+      if (!c?.capim && this.g.Q.undergrowth && d < Rc + (tudo ? 40 : 0) && (c || tudo)) falta.push([d + (tudo ? 1e3 : 40), ix, iz, k]);
+    }
+    falta.sort((a, b) => a[0] - b[0]);
+    if (tudo) for (const f of falta) for (const _ of this.obra(f[3], f[1], f[2])) ;
+    else if (falta.length) this.fazendo = this.obra(falta[0][3], falta[0][1], falta[0][2]);
+    for (const [k, c] of this.ped) if (c.pronto && Math.hypot(c.cx - px, c.cz - pz) > R + 60) this.tira(k, c);
+  }
+  /* --- recursos fixos da caverna --- */
+  caverna() {
+    const V = this.veg, r = makeRng(31), N = ILC.N, c = this.cav = { ix: 16, iz: 17, group: V.cavG, ground: V.cavG, cx: 0, cz: 0, meshes: /* @__PURE__ */ new Map(), lists: /* @__PURE__ */ new Map(), colors: /* @__PURE__ */ new Map(), nodes: [], deco: [] };
+    const poe = (t, h, q, r0, r1) => {
+      for (let i = 0, f = 0; i < 400 && f < q; i++) {
+        const a = r() * TAU, d = r0 + r() * (r1 - r0), x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d, s = 0.8 + r() * 0.8;
+        if (ILC.e(x, z) < s * 0.8 || Math.hypot(x - ILC.LX, z - ILC.LZ) < 12 || Math.hypot(x - ILC.PX, z - ILC.PZ) < 10 || c.nodes.some((n2) => Math.hypot(n2.x - x, n2.z - z) < 2.3)) continue;
+        // deixa livre a passagem entre os túneis
+        if (ILC.T.some(([p, q2]) => [p, q2].some((e) => Math.hypot(e.x - x, e.z - z) < 4.6))) continue;
+        const l = ILG.claro(x, ILC.chao(x, z) + 1.2, z), n = this.no(c, c.nodes.length, t, x, z, { y: ILC.chao(x, z), s, ry: r() * TAU, r: 0.72 * s });
+        void l;
+        c.nodes.push(n);
+        f++;
+      }
+    };
+    poe("min_ferro", N.ferro, 15, 6, 15.5);
+    poe("min_enxofre", N.ferro, 4, 7, 15);
+    poe("min_carvao", N.ferro, 3, 7, 15);
+    poe("min_salitre", N.lago, 6, 12.5, 16);
+    poe("min_ferro", N.lago, 3, 12.5, 16);
+    poe("min_cristal", N.cristal, 9, 4, 12);
+    poe("min_salitre", N.cristal, 6, 3, 12);
+    poe("min_obsidiana", N.lava, 7, 9, 15);
+    poe("min_enxofre", N.lava, 6, 9, 15);
+    poe("min_ferro", N.lava, 3, 9, 15);
+    for (const n of c.nodes) {
+      V.addNode(n);
+      n.col = this.w.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, cav: true, solid: ilSolido(n) });
+    }
+    V.finish(c);
+    for (const im of c.meshes.values()) im.castShadow = false;
+    c.pronto = true;
+    this.w.nodes.push(...c.nodes);
+  }
+  salva() {
+    for (const c of this.ped.values()) for (const l of [c.nodes, c.deco]) for (const n of l) this.guarda(n);
+    for (const n of this.cav?.nodes ?? []) this.guarda(n);
+    const t = this.agora(), m = [];
+    for (const [id, v] of this.mud) if (t - v[2] < 5 * IL_DIA) m.push([id, ...v]);
+    return m.slice(-6e3);
+  }
+}
+const IL_SOLIDO = /* @__PURE__ */ new Set(["tree", "rock", "seringueira", "cupim"]);
+const ilSolido = (n) => n.deco ? () => n.amt > 0 : n.type === "tree" || n.type === "seringueira" ? () => true : IL_SOLIDO.has(n.type) || n.type.startsWith("min_") ? () => n.amt >= 1 : () => false;
+/* ---------- bichos por região ---------- */
+S2("caranguejo", "Caranguejo-uçá", "aranha", "chao", "arisco", 0.32, 6, 0.6, 2.4, 0, 0, 2, 5, 3, 13191722, 9057818, "Mora em tocas na areia e corre de lado quando alguém chega.", { drops: { carne_crua: 1 } });
+S2("escorpiao", "Escorpião-preto", "aranha", "chao", "defensivo", 0.38, 14, 0.6, 2.2, 9, 1.6, 1, 2, 3, 2500134, 5916218, "Vive no escuro das cavernas. A ferroada tem veneno.", { veneno: true, venenoDps: 1.2, venenoT: 6, drops: { veneno: 1 } });
+S2("lagarto_fogo", "Lagarto-de-fogo", "lagarto", "floresta", "predador", 2.6, 130, 1.4, 6.8, 16, 11, 1, 2, 2, 3350048, 15755290, "Lagarto grande das encostas do vulcão, de barriga em brasa. Não tem medo de fogo.", { drops: { couro_fino: 2, carne_crua: 2 } });
+Object.assign(FV2_LOOK, {
+  caranguejo: { base: 13191722, knee: 15766122, dark: 8007184 },
+  escorpiao: { base: 2500134, knee: 6047290, dark: 1315860 },
+  lagarto_fogo: { base: 2759194, pattern: "pontosAmarelos", spot: 16738332, belly: 15755290, crest: 16729112, spikes: true, p: { tail: 0.62, tailN: 5 } }
+});
+/** chance de um grupo por quadrado de 96 m, por região: 1 praia, 2 mata, 3 rio/igapó, 4 serra, 5 morro, 6 ruínas, 7 vulcão, 0 mar, c campo */
+const IL_FAUNA = {
+  caranguejo: { 1: 0.9 }, tracaja: { 1: 0.4, 3: 0.35 }, capivara: { 1: 0.25, 3: 0.4 }, garca: { 1: 0.3, 3: 0.3 }, gamba: { 1: 0.1, 2: 0.06, 5: 0.1 },
+  anta: { 2: 0.16, 3: 0.14 }, macaco_prego: { 2: 0.26, 6: 0.25 }, macaco_aranha: { 2: 0.16 }, guariba: { 2: 0.14, 3: 0.08 }, preguica: { 2: 0.22 }, onca: { 2: 0.07, 3: 0.03, 6: 0.32 }, onca_parda: { 2: 0.04, 4: 0.1, 7: 0.08 }, jaguatirica: { 2: 0.07 },
+  cutia: { 2: 0.26, 5: 0.1 }, paca: { 2: 0.08, 3: 0.16 }, queixada: { 2: 0.03, 4: 0.16 }, cateto: { 2: 0.12, 4: 0.12 }, veado_mateiro: { 2: 0.16, c: 0.2 }, mutum: { 2: 0.16 }, jacu: { 2: 0.16, 6: 0.12 }, arara: { 2: 0.18, 3: 0.12 }, arara_azul: { 2: 0.05, 6: 0.08 }, tucano: { 2: 0.22 },
+  harpia: { 2: 0.03, 4: 0.14 }, tamandua: { 2: 0.08, c: 0.25, 4: 0.06 }, tatu: { 2: 0.13, c: 0.1, 7: 0.05 }, tatu_canastra: { 2: 0.04, 4: 0.06 }, tatu_bola: { c: 0.25 }, quati: { 2: 0.1, 4: 0.08 }, ourico: { 2: 0.09 }, jabuti: { 2: 0.13, 6: 0.08 }, jararaca: { 2: 0.1, 5: 0.12, 6: 0.3 }, coral: { 2: 0.06, 6: 0.3 }, surucucu: { 2: 0.04, 5: 0.08, 6: 0.2 }, cascavel: { c: 0.12, 4: 0.13, 6: 0.15, 7: 0.16 },
+  tarantula: { 2: 0.1, 5: 0.2, 6: 0.2 }, tucandeira: { 2: 0.07 }, sapo: { 2: 0.08, 3: 0.35 }, morpho: { 2: 0.18, 3: 0.2 }, beija_flor: { 2: 0.2, 6: 0.1 }, besouro_tita: { 2: 0.08 }, jacuraru: { 2: 0.1, 7: 0.1 }, sauim_coleira: { 2: 0.07 }, uacari: { 3: 0.12 }, mico_leao: { 2: 0.08 }, cachorro_vinagre: { 2: 0.05 }, morcego_vampiro: { 2: 0.05, 4: 0.08, 5: 0.35, 6: 0.25 },
+  cavalo: { c: 0.35 }, cavalo_pantaneiro: { c: 0.25 }, puruca: { c: 0.25, 3: 0.05 }, bufalo: { c: 0.2, 3: 0.12 }, ema: { c: 0.3 }, seriema: { c: 0.3, 4: 0.08 }, lobo_guara: { c: 0.2, 4: 0.04 }, cervo_pantanal: { c: 0.12, 3: 0.12 },
+  jacare: { 3: 0.42 }, ariranha: { 3: 0.14 }, boto: { 3: 0.3, 0: 0.05 }, peixe_boi: { 3: 0.12 }, piranha: { 3: 0.36 }, arraia: { 3: 0.22, 0: 0.12 }, sucuri: { 3: 0.18 }, pirarucu: { 3: 0.2 }, poraque: { 3: 0.15 }, peixe: { 3: 0.5, 0: 0.3 }, cigana: { 3: 0.22 }, tuiuiu: { 3: 0.14, 1: 0.05 }, iguana: { 3: 0.2, 1: 0.12 },
+  urubu_rei: { 1: 0.05, 4: 0.16, 6: 0.1, 7: 0.16 }, lagarto_fogo: { 7: 0.36 }, formiga: {}
+};
+delete IL_FAUNA.formiga;
+/** mínimo de grupos na ilha inteira: [quantos, quantos destes a até 400 m da praia]; o resto das espécies tem 5 */
+const IL_MIN = {
+  capivara: [14, 4], anta: [12, 2], veado_mateiro: [14, 3], cutia: [12, 3], jabuti: [9, 2], cateto: [8, 1], onca: [9, 0], jacare: [10, 0], boto: [8, 0], peixe_boi: [7, 0],
+  cavalo: [6, 0], cavalo_pantaneiro: [6, 0], puruca: [6, 0], bufalo: [7, 0], cervo_pantanal: [7, 0], ema: [6, 0], arara: [6, 1], sucuri: [5, 0], caranguejo: [10, 4], lagarto_fogo: [8, 0]
+};
+let ilBichoId = 5e3;
+function ilBicho(m, sp, x, z, hx, hz, gid, r) {
+  return { id: ilBichoId++, group: gid, sp, x, z, y: 0, face: r() * TAU, hp: sp.hp, homeX: hx, homeZ: hz, timer: r() * 3, cd: 0, phase: r() * 10, speed: 0, alertT: 0, deadT: 0, stuckT: 0, state: "vagando", wp: null, perch: null, rng: makeRng(r() * 1e9 | 0), aggro: false, inWater: false, looted: false };
+}
+Object.assign(ILMundo.prototype, {
+  /** Povoa um quadrado de 96 m (sempre os mesmos grupos, menos os caçados há pouco). */
+  povoa(ix, iz) {
+    const { hf, w, g } = this, K = ix + "," + iz, L = [], X0 = ix * 96, Z0 = iz * 96, mult = g.Q.fauna;
+    let n = 0;
+    for (const id in IL_FAUNA) {
+      const sp = SPECIES[id], T = IL_FAUNA[id];
+      if (!sp) continue;
+      const r = makeRng((ix + 50) * 92821 + (iz + 50) * 68917 + cv2Hash(id) % 1e6), s = r();
+      for (let k = 0; k < 7; k++) {
+        const x = X0 + r() * 96, z = Z0 + r() * 96;
+        const b = this.regiaoDe(x, z), p = T[b];
+        if (p === void 0) continue;
+        if (!habitatOk(hf, sp, x, z)) continue;
+        if (s > p * mult) break;
+        this.grupo(L, sp, b, x, z, K + ":" + id, 5e3 + ((ix + 50) * 101 + iz + 50) * 100 + n++ % 100, r);
+        break;
+      }
+    }
+    for (const [id, x, z, b, i] of this.fixos().get(K) ?? []) this.grupo(L, SPECIES[id], b, x, z, "f:" + id + i, 3e6 + cv2Hash(id) % 1e4 * 100 + i, makeRng(cv2Hash(id) % 1e6 + i * 77));
+    this.poeBichos(L);
+    return L;
+  },
+  /** Região do ponto do jeito que a tabela usa (c = campo). */
+  regiaoDe(x, z) {
+    const b = this.hf.gr(this.hf.m.B, x, z);
+    return b === 2 && ilCampo(x, z) > 0.5 ? "c" : b === 2 && this.hf.surf(x, z) < IL.MAR ? 3 : b;
+  },
+  /** Um grupo de bichos em volta de (x, z), menos os que já foram domados ou caçados há pouco. */
+  grupo(L, sp, b, x, z, key, gid, r) {
+    const { hf, w } = this, m = this.mortos.get(key);
+    if (m !== void 0 && this.agora() - m < 2 * IL_DIA) return;
+    const q = sp.groupMin + Math.floor(r() * (sp.groupMax - sp.groupMin + 1)) - (this.levados.get(key) ?? 0);
+    for (let i = 0; i < q; i++) {
+      let ox = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6, oz = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6;
+      if (!habitatOk(hf, sp, x + ox, z + oz)) ox = oz = 0;
+      const a = ilBicho(this, sp, x + ox, z + oz, x, z, gid, r);
+      if (sp.id === "onca" && b === 6) for (let c = 0; c < 200 && fv2VariantOf(sp, a) !== "preta"; c++) a.id = ilBichoId++;
+      if (sp.plan === "formiga") a.phase = i / q * TAU;
+      a.ilK = key;
+      place(hf, a, sp.habitat === "copa" ? w.tallTreesNear(a.x, a.z, 40) : []);
+      L.push(a);
+    }
+  },
+  /** Grupos garantidos: nenhuma espécie pode faltar na ilha, em nenhum nível gráfico. quadrado -> [id, x, z, região, número] */
+  fixos() {
+    if (IL.fixos) return IL.fixos;
+    const M2 = IL.fixos = /* @__PURE__ */ new Map(), hf = this.hf, y0 = hf.yRef;
+    hf.yRef = 1e9;
+    for (const id in IL_FAUNA) {
+      const sp = SPECIES[id], T = IL_FAUNA[id], [n, perto] = IL_MIN[id] ?? [5, 0], r = makeRng(cv2Hash(id) % 1e6 + 9), P = [];
+      if (!sp) continue;
+      for (let k = 0; k < 4e4 && P.length < n; k++) {
+        const x = (r() * 2 - 1) * 960, z = P.length < perto ? 480 + r() * 440 : (r() * 2 - 1) * 960, b = this.regiaoDe(x, z);
+        if (T[b] === void 0 || P.some((q) => Math.hypot(q[0] - x, q[1] - z) < 110) || !habitatOk(hf, sp, x, z)) continue;
+        const K = Math.floor(x / 96) + "," + Math.floor(z / 96);
+        P.push([x, z]);
+        (M2.get(K) ?? M2.set(K, []).get(K)).push([id, x, z, b, P.length]);
+      }
+    }
+    hf.yRef = y0;
+    return M2;
+  },
+  poeBichos(L) {
+    this.w.animals.push(...L);
+    if (this.g.mec?.cv) this.g.mec.cv.hn = -1;
+  },
+  preso(a) {
+    return !!(a.pet || a.tm || a.petFoe || a.dm || a.cav && (a.cav.halter || a.cav.conf > 0) || this.g.mec?.mount?.a === a);
+  },
+  recolhe(L) {
+    const g = this.g, F = g.fauna, s = /* @__PURE__ */ new Set();
+    for (const a of L) {
+      if (this.preso(a)) continue;
+      if (a.hp <= 0 && a.ilK) this.mortos.set(a.ilK, this.agora());
+      s.add(a);
+      const r = F.rigs.get(a);
+      if (r) {
+        F.group.remove(r.root);
+        F.rigs.delete(a);
+        perfRigToPool(F, a.sp, r);
+      }
+      g.farAnim.delete(a);
+      g.combat?.fx.delete(a);
+    }
+    if (!s.size) return;
+    this.w.animals = this.w.animals.filter((a) => !s.has(a));
+    if (g.mec?.cv) g.mec.cv.hn = -1;
+  },
+  fauna(px, pz, tudo) {
+    const R = this.g.Q.dry ? 95 : 150, c0 = Math.floor(px / 96), d0 = Math.floor(pz / 96), n = Math.ceil((R + 68) / 96), falta = [];
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const ix = c0 + i, iz = d0 + j, d = Math.hypot(ix * 96 + 48 - px, iz * 96 + 48 - pz), k = ix + "," + iz;
+      if (d < R + 30 && !this.bichos.has(k)) falta.push([d, ix, iz, k]);
+    }
+    falta.sort((a, b) => a[0] - b[0]);
+    for (const [, ix, iz, k] of tudo ? falta : falta.slice(0, 1)) this.bichos.set(k, this.povoa(ix, iz));
+    for (const [k, L] of this.bichos) {
+      if (k === "cav") continue;
+      const [ix, iz] = k.split(",");
+      if (Math.hypot(ix * 96 + 48 - px, iz * 96 + 48 - pz) < R + 110) continue;
+      this.recolhe(L);
+      this.bichos.delete(k);
+    }
+    // bichos da caverna: só perto dela
+    const perto = IL.dentro || Math.hypot(px - IL.boca[0], pz - IL.boca[1]) < 40, cav = this.bichos.get("cav");
+    if (perto && !cav) this.bichos.set("cav", this.povoaCaverna());
+    else if (!perto && cav && Math.hypot(px - IL.boca[0], pz - IL.boca[1]) > 90) {
+      this.recolhe(cav);
+      this.bichos.delete("cav");
+    }
+  },
+  povoaCaverna() {
+    const { hf, w } = this, N = ILC.N, r = Math.random, L = [];
+    let gid = 4e3;
+    for (const [id, sala, q] of [["morcego_vampiro", "ferro", 5], ["tarantula", "ferro", 3], ["escorpiao", "ferro", 2], ["morcego_vampiro", "lago", 4], ["escorpiao", "lago", 3], ["surucucu", "lago", 1], ["tarantula", "cristal", 3], ["escorpiao", "cristal", 3], ["morcego_vampiro", "cristal", 3], ["lagarto_fogo", "lava", 1], ["escorpiao", "lava", 3]]) {
+      const sp = SPECIES[id], h = N[sala], key = "cav:" + id + sala, m = this.mortos.get(key);
+      gid++;
+      if (m && this.agora() - m < 2 * IL_DIA) continue;
+      for (let i = 0; i < q; i++) for (let t = 0; t < 30; t++) {
+        const a = r() * TAU, d = Math.sqrt(r()) * h.r * 0.85, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d;
+        const b = ilCtx(hf, x, h.y + 1, z, () => {
+          if (!habitatOk(hf, sp, x, z) || w.spatial.blocked(x, z, 0.5)) return null;
+          const o = ilBicho(this, sp, x, z, h.x, h.z, gid, r);
+          place(hf, o, []);
+          return o;
+        });
+        if (!b) continue;
+        b.ilK = key;
+        b.sub = true;
+        L.push(b);
+        break;
+      }
+    }
+    this.poeBichos(L);
+    return L;
+  }
+});
+{
+  const ua = updateAnimal;
+  updateAnimal = function(a, dt, hour, w) {
+    const hf = w.hf;
+    if (!hf.ilha) return ua(a, dt, hour, w);
+    if (IL.dentro && !a.sub && !a.pet && a.y > ILC.topo) return;
+    const y0 = hf.yRef, a0 = IL.agua;
+    // o pet do lado do dono anda na mesma camada que ele
+    hf.yRef = a.pet && IL.dentro && ILC.sob(a.x, a.z, w.py) ? w.py : a.y;
+    IL.agua = hf.nivel(a.x, a.z);
+    ua(a, dt, hour, w);
+    // pet preso atrás de uma curva do túnel (ou jogado na pedra) volta para perto do dono
+    if (a.pet && IL.dentro && a.pet.mode === "seguir" && IL.jogo?.mec?.mount?.a !== a) {
+      const d = dist(a.x, a.z, w.px, w.pz);
+      if (d > 14 && d < 60 || d < 60 && !ILC.sob(a.x, a.z, w.py + 6)) {
+        a.x = w.px;
+        a.z = w.pz;
+        a.y = hf.yRef = w.py;
+      }
+    }
+    if (a.sub || hf.yRef < ILC.topo) {
+      if (ILC.sob(a.x, a.z, a.y) && a.sp.plan === "morcego") a.y = Math.min(a.y, ILC.teto(a.x, a.z) - 0.5);
+    }
+    hf.yRef = y0;
+    IL.agua = a0;
+  };
+}
+/* ---------- jogador, câmera e colisão na ilha ---------- */
+/** Ajustes no mundo da ilha: colisões separadas entre a superfície e a caverna. */
+function ilMundo(w) {
+  const sp = w.spatial, hf = w.hf, P = Spatial.prototype, na = (x, z, r) => x > ILC.x0 - r && x < IL.boca[0] + r && z > ILC.z0 - r && z < ILC.z0 + ILC.D + r;
+  sp.query = function(x, z, r, fn) {
+    if (!na(x, z, r + 4)) return P.query.call(this, x, z, r, fn);
+    const s = hf.sub(x, z);
+    P.query.call(this, x, z, r, (c) => {
+      if (!!c.cav === s) fn(c);
+    });
+  };
+  sp.add = function(c) {
+    if (c.cav === void 0 && hf.yRef < ILC.topo && hf.sub(c.x, c.z)) c.cav = true;
+    return P.add.call(this, c);
+  };
+  sp.push = function(p, rad) {
+    P.push.call(this, p, rad);
+    if (hf.yRef < ILC.topo && ILC.caixa(p.x, p.z) && ILC.e(p.x, p.z) > -4 && hf.yRef < ILC.teto(p.x, p.z) + 1) ILC.empurra(p, rad);
+  };
+  const cd = w.clearDeco;
+  w.clearDeco = function(x, z, r) {
+    const m = IL.mundo;
+    if (!hf.sub(x, z)) {
+      const L = m?.limpos ?? (IL.limposCedo ??= []);
+      if (!L.some((q) => Math.abs(q[0] - x) < 0.3 && Math.abs(q[1] - z) < 0.3 && q[2] >= r)) L.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, r]);
+    }
+    return cd.call(this, x, z, r);
+  };
+}
+{
+  const W0 = World;
+  World = class World extends W0 {
+    constructor(cfg, o) {
+      if (cfg.id === "ilha") {
+        IL.agua = IL.MAR;
+        IL.dentro = false;
+        IL.mundo = null;
+        IL.limposCedo = null;
+      }
+      super(cfg, o);
+      if (this.hf.ilha) ilMundo(this);
+    }
+  };
+}
+/** Dano de queda (todos os mapas): até 4 m nada, depois 8 por metro; água funda zera, rasa corta pela metade. */
+function ilQueda(g, d, fundo) {
+  if (d <= 4 || fundo >= 1.5) return 0;
+  const v = (d - 4) * 8 * (fundo > 0.35 ? 0.5 : 1);
+  if (v >= 1) g.hurt(v, "Queda");
+  return v;
+}
+{
+  const up = Player.prototype.update;
+  Player.prototype.update = function(dt, ...a) {
+    const hf = this.world.hf, g = IL.jogo, il = hf.ilha, ox = this.x, oy = this.y, oz = this.z, ar = !this.ground && !this.swimming, vy = this.vy, montado = !!g?.mec?.mount;
+    if (il) {
+      hf.yRef = oy;
+      IL.agua = hf.nivel(ox, oz);
+    }
+    up.call(this, dt, ...a);
+    if (g?.player !== this) return;
+    if (il) {
+      if (ILC.sob(this.x, this.z, this.y, 0.6)) {
+        const t = ILC.teto(this.x, this.z) - (montado ? 2.4 : 1.8), c = ILC.chao(this.x, this.z);
+        if (this.y > t && t > c) {
+          this.y = t;
+          this.vy = Math.min(0, this.vy);
+          this.pos.y = this.y;
+          this.char.root.position.y = this.y;
+        }
+      } else if (!montado && this.ground && this.y - oy > 0.02) {
+        // ladeira íngreme demais não dá para subir a pé
+        const S = hf.surf(this.x, this.z), d = Math.hypot(this.x - ox, this.z - oz);
+        if (Math.abs(S - this.y) < 0.06 && S - oy > 1.5 * d) {
+          let nx = ox, nz = oz;
+          for (const [x, z] of [[this.x, oz], [ox, this.z]]) if (hf.surf(x, z) - oy <= 1.5 * (Math.abs(x - ox) + Math.abs(z - oz)) + 1e-3) {
+            nx = x;
+            nz = z;
+            break;
+          }
+          this.x = nx;
+          this.z = nz;
+          this.y = Math.max(hf.surf(nx, nz), Math.min(oy, this.y));
+          this.pos.set(nx, this.y, nz);
+          this.char.root.position.copy(this.pos);
+        }
+      }
+      // correnteza que devolve quem nada para longe
+      const q = Math.max(Math.abs(this.x), Math.abs(this.z)) - 925;
+      if (q > 0 && this.swimming) {
+        const f = Math.min(6, q * q * 25e-4) * dt, l = Math.hypot(this.x, this.z);
+        this.x -= this.x / l * f;
+        this.z -= this.z / l * f;
+        if (q > 20) g.tip("il_mar", "A correnteza puxa você de volta para a ilha.");
+      }
+      hf.yRef = this.y;
+      IL.agua = hf.nivel(this.x, this.z);
+      IL.dentro = ILC.sob(this.x, this.z, this.y);
+    }
+    if (montado || !this.stats.alive || Math.abs(this.y - oy) > Math.abs(vy) * dt * 2 + 3) {
+      this.ilTopo = null;
+      return;
+    }
+    const agora = !this.ground && !this.swimming;
+    if (agora) this.ilTopo = Math.max(this.ilTopo ?? oy, this.y);
+    else if (ar && this.ilTopo != null) {
+      const chao = hf.H(this.x, this.z), d = Math.min(this.ilTopo - this.y, vy * vy / 38 + 0.8);
+      this.ilTopo = null;
+      // pousou numa construção por cima da água? então vale como chão
+      const f = this.y > chao + 0.4 && !this.swimming ? 0 : hf.waterDepth(this.x, this.z);
+      if (d > 4 && f >= 1.5) RAMOS.emit("anim", { quem: "jogador", tipo: "mergulho", dur: 0.6 });
+      ilQueda(g, d, f);
+    } else this.ilTopo = null;
+  };
+  const cu = CameraRig.prototype.update;
+  CameraRig.prototype.update = function(dt, t) {
+    const hf = this.hf;
+    if (!hf.ilha || !IL.dentro) return cu.call(this, dt, t);
+    hf.H = (x, z) => ILC.caixa(x, z) ? ILC.chao(x, z) - 0.3 : hf.surf(x, z);
+    try {
+      cu.call(this, dt, t);
+    } finally {
+      delete hf.H;
+    }
+    if (this.fp) return;
+    // a câmera não atravessa a pedra: anda da cabeça até ela e para antes da parede
+    const c = this.cam.position, x0 = t.x, y0 = t.y + this.eye, z0 = t.z, dx = c.x - x0, dy = c.y - y0, dz = c.z - z0, l = Math.hypot(dx, dy, dz) || 1;
+    let k = 0;
+    for (let s = 0.25; s <= l + 0.01; s += 0.25) {
+      const q = Math.min(1, s / l), x = x0 + dx * q, y = y0 + dy * q, z = z0 + dz * q;
+      if (x < IL.boca[0] - 0.5 && (ILC.e(x, z) < 0.55 || y > ILC.teto(x, z) - 0.55 || y < ILC.chao(x, z) + 0.25)) break;
+      k = q;
+    }
+    this.ilK = Math.min(k, (this.ilK ?? 1) + dt * 1.5);
+    c.set(x0 + dx * this.ilK, y0 + dy * this.ilK, z0 + dz * this.ilK);
+  };
+}
+/* construções: cada peça pergunta o chão da sua própria altura */
+for (const k of ["add", "stilts", "setCols"]) {
+  const f = BldStore.prototype[k];
+  BldStore.prototype[k] = function(...a) {
+    const hf = this.hf;
+    if (!hf.ilha) return f.apply(this, a);
+    const y0 = hf.yRef;
+    hf.yRef = k === "add" ? a[3] : k === "stilts" ? a[1].y : a[0].y;
+    try {
+      return f.apply(this, a);
+    } finally {
+      hf.yRef = y0;
+    }
+  };
+}
+{
+  const f = BldStore.prototype.groundY;
+  BldStore.prototype.groundY = function(x, z, y) {
+    const hf = this.hf;
+    if (!hf.ilha) return f.call(this, x, z, y);
+    const y0 = hf.yRef;
+    hf.yRef = y;
+    const r = f.call(this, x, z, y);
+    hf.yRef = y0;
+    return r;
+  };
+}
+/* ---------- partida ---------- */
+{
+  const G2 = Game.prototype, load = G2.load, bv = G2.buildView, mb = Hud.prototype.setMapBase, sh = MapView.prototype.show, pp = perfPrecompute, st = start, th = Menus.prototype.thumb;
+  G2.load = function(d) {
+    const s = d.ramos?.ilha, w = this.world, hf = w.hf;
+    if (!hf.ilha) return load.call(this, d);
+    const add = w.addPB;
+    let i = 0;
+    w.addPB = function(...a) {
+      const y0 = hf.yRef, cav = s?.pb?.includes(i++);
+      hf.yRef = cav ? ILC.chao(a[1], a[2]) : 1e9;
+      const b = add.apply(this, a);
+      b.ilCav = !!cav;
+      hf.yRef = y0;
+      return b;
+    };
+    hf.yRef = typeof s?.y === "number" ? s.y + 0.3 : 1e9;
+    load.call(this, d);
+    delete w.addPB;
+  };
+  G2.buildView = function(b) {
+    const hf = this.world.hf;
+    if (!hf.ilha) return bv.call(this, b);
+    b.ilCav ??= hf.sub(b.x, b.z);
+    const y0 = hf.yRef;
+    hf.yRef = b.ilCav ? ILC.chao(b.x, b.z) : 1e9;
+    bv.call(this, b);
+    hf.yRef = y0;
+  };
+  const rs = G2.respawn;
+  G2.respawn = function() {
+    if (this.world.hf.ilha) this.world.hf.yRef = 1e9;
+    IL.queima = 0;
+    rs.call(this);
+  };
+  /* mapa e minimapa com as cores das regiões */
+  Hud.prototype.setMapBase = function(w) {
+    const hf = w.hf;
+    if (!hf.ilha) return mb.call(this, w);
+    this.base = ilPinta(hf, 640);
+  };
+  MapView.prototype.show = function(w, fog, base, p) {
+    sh.call(this, w, fog, base, p);
+    if (!w.hf.ilha) return;
+    const g = this.c.getContext("2d");
+    g.textAlign = "center";
+    g.font = 'bold 19px "Alegreya Sans SC", sans-serif';
+    for (const [n, x, z] of [[1, 0, 862], [2, 0, 520], [3, -450, 60], [4, 500, 240], [5, 430, -300], [6, -500, -330], [7, -20, -420]]) {
+      if (!fog.isSeen(x, z)) continue;
+      const X = (x + 1e3) * 0.45, Y = (z + 1e3) * 0.45;
+      g.fillStyle = "#000b";
+      g.fillText(IL.NOMES[n], X + 1.5, Y + 1.5);
+      g.fillStyle = "#fffbe8";
+      g.fillText(IL.NOMES[n], X, Y);
+    }
+    g.textAlign = "start";
+  };
+  const F0 = FogOfWar;
+  FogOfWar = class FogOfWar extends F0 {
+    constructor(half) {
+      super(half);
+      if (half < 500) return;
+      this.N = 256;
+      this.seen = new Uint8Array(65536);
+      this.full.width = this.full.height = 256;
+    }
+  };
+  /* desenho da ilha no cartão de escolha do mapa */
+  Menus.prototype.thumb = function(c, m) {
+    if (m.id !== "ilha") return th.call(this, c, m);
+    const g = c.getContext("2d"), W = c.width, H = c.height, img = g.createImageData(W, H);
+    const q = ilGera(16);
+    let r;
+    do r = q.next();
+    while (!r.done);
+    const D = r.value, Q = D.Q;
+    const at = (x, z) => {
+      const i = clamp(Math.round((x + 1024) / 16), 0, Q - 1), j = clamp(Math.round((z + 1024) / 16), 0, Q - 1);
+      return j * Q + i;
+    }, C2 = { 0: 4889289, 1: 15326620, 2: 4164139, 3: 5992503, 4: 9275265, 5: 8359761, 6: 10263680, 7: 5524808 }, put = (x, y, v) => {
+      const o = (y * W + x) * 4;
+      img.data.set([v[0], v[1], v[2], 255], o);
+    };
+    for (let i = 0; i < W; i++) {
+      let top = H;
+      const x = (i / W * 2 - 1) * 1250;
+      for (let j = 0; j <= 220; j++) {
+        const z = 1e3 - j / 220 * 2e3, fora = Math.abs(x) > 1e3, k = at(x, z), y = fora ? -5 : D.H[k], sy = Math.round(H - 4 - j / 220 * H * 0.62 - Math.max(y, 0) * 0.3 * (1 - j / 220 * 0.25));
+        if (sy >= top) continue;
+        let v = y < 0 ? [38, 128, 168] : D.L[k] > 90 ? [255, 140, 40] : (() => {
+          const n = C2[D.B[k]], e = (D.H[Math.min(k + 1, Q * Q - 1)] - D.H[Math.max(0, k - 1)]) / 32, s = clamp(0.95 + e * 0.7, 0.45, 1.3);
+          return [(n >> 16) * s, (n >> 8 & 255) * s, (n & 255) * s];
+        })();
+        for (let yy = Math.max(0, sy); yy < top; yy++) put(i, yy, v);
+        top = Math.max(0, sy);
+      }
+      for (let yy = 0; yy < top; yy++) {
+        const k = yy / H;
+        put(i, yy, [70 + k * 150, 150 + k * 110, 225]);
+      }
+    }
+    g.putImageData(img, 0, 0);
+  };
+  perfPrecompute = function(cfg) {
+    if (cfg?.id !== "ilha") return pp(cfg);
+    if (IL.mapa || IL.pre || typeof document === "undefined") return;
+    const tique = () => {
+      IL.pre = 0;
+      if (!IL.jogo && !ilTrabalha(6)) IL.pre = setTimeout(tique, 4);
+    };
+    IL.pre = setTimeout(tique, 60);
+  };
+  /* carregamento com barra: o relevo é calculado em fatias antes de montar a partida */
+  const G0 = Game, ESPERA = { ilha: true };
+  let fatiado = false;
+  Game = new Proxy(G0, { construct(T, a, n) {
+    if (fatiado && a[2]?.map?.id === "ilha" && !IL.mapa) throw ESPERA;
+    return Reflect.construct(T, a, n === Game ? T : n);
+  } });
+  start = function(make) {
+    const barra = (k) => {
+      const n = menus.root.querySelector(".note");
+      if (n) n.innerHTML = `Erguendo a serra, a caverna e o vulcão…<span style="display:block;height:10px;margin-top:12px;border-radius:5px;background:rgba(255,255,255,.14);overflow:hidden"><i style="display:block;height:100%;width:${Math.round(k * 100)}%;background:var(--gold2,#f0d27a)"></i></span>`;
+    };
+    st(() => {
+      fatiado = true;
+      try {
+        make();
+      } catch (e) {
+        if (e !== ESPERA) throw e;
+        const passo = () => {
+          if (!ilTrabalha(28)) {
+            barra(IL.andamento * 0.9);
+            setTimeout(passo, 0);
+            return;
+          }
+          barra(0.94);
+          setTimeout(() => {
+            make();
+            menus.hide();
+          }, 40);
+        };
+        setTimeout(() => {
+          menus.loading("Preparando a ilha");
+          passo();
+        }, 0);
+      } finally {
+        fatiado = false;
+      }
+    });
+  };
+}
+/** Mapa visto de cima, com sombra do relevo. */
+function ilPinta(hf, S) {
+  const c = document.createElement("canvas");
+  c.width = c.height = S;
+  const g = c.getContext("2d"), im = g.createImageData(S, S), { H, B, L, TR, Q, P } = hf.m, k = new Color();
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = (i / S * 2 - 1) * 1e3, z = (j / S * 2 - 1) * 1e3, I = Math.round((x + IL.M) / P), J = Math.round((z + IL.M) / P), q = J * Q + I, h = H[q], o = (j * S + i) * 4;
+    if (h < IL.MAR) {
+      const d = smooth(0, -8, h);
+      im.data.set([52 - d * 22, 138 - d * 44, 168 - d * 40, 255], o);
+      continue;
+    }
+    const v = L[q] > 110 ? [1, 0.2, 0.02] : ilCorChao(hf, x, z, h, B[q], TR[q]), s = clamp(0.95 + (H[q + 1] - H[q - 1] + H[q + Q] - H[q - Q]) * 0.09, 0.45, 1.4);
+    k.setRGB(v[0], v[1], v[2]).convertLinearToSRGB();
+    im.data.set([k.r * 255 * s, k.g * 255 * s, k.b * 255 * s, 255], o);
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+/* ---------- ligação com o jogo ---------- */
+RAMOS.on("init", (g) => {
+  IL.jogo = g;
+  const w = g.world, hf = w.hf, s = g.ramosSave?.ilha;
+  ShaderChunk.fog_fragment = hf.ilha ? IL_FOG : IL_FOG0;
+  if (!hf.ilha) return;
+  const dry = !!g.Q.dry, sc = g.gfx.scene, p = g.player;
+  ILC.faz();
+  const m = IL.mundo = new ILMundo(g);
+  for (const [id, a, r, t] of s?.mud ?? []) m.mud.set(id, [a, r, t]);
+  for (const [k, t] of s?.mortos ?? []) m.mortos.set(k, t);
+  for (const [k, n] of s?.levados ?? []) m.levados.set(k, n);
+  for (const q of [...s?.limpos ?? [], ...IL.limposCedo ?? []]) if (!m.limpos.some((o) => o[0] === q[0] && o[1] === q[1] && o[2] >= q[2])) m.limpos.push(q);
+  IL.limposCedo = null;
+  if (typeof s?.y === "number") {
+    hf.yRef = s.y + 0.3;
+    p.y = hf.H(p.x, p.z);
+  } else p.y = hf.surf(p.x, p.z);
+  hf.yRef = p.y;
+  IL.agua = hf.nivel(p.x, p.z);
+  IL.dentro = ILC.sob(p.x, p.z, p.y);
+  IL.fundo = 0;
+  IL.queima = IL.calorT = IL.lavaT = 0;
+  p.pos.set(p.x, p.y, p.z);
+  ilMarcos(w, sc);
+  m.cavV = ILG.faz(dry);
+  sc.add(m.cavV);
+  m.caverna();
+  m.queda = new ILQueda(hf, dry);
+  sc.add(m.queda.group);
+  g.water.mesh.position.y = IL.MAR;
+  // sombras: os lançadores precisam de espaço fixo, porque a mata vai e vem
+  if (g.perfShadows) {
+    const q = g.perfShadows;
+    g.veg.semSombra = true;
+    for (const [k, d] of g.veg.kinds) if (d.shadow && !q.proxies.has(k)) {
+      const i = new InstancedMesh(d.geo, d.mat, k.startsWith("min_") ? 500 : 2600);
+      i.count = 0;
+      i.castShadow = true;
+      i.receiveShadow = false;
+      i.frustumCulled = false;
+      i.instanceMatrix.setUsage(35048);
+      if (!d.geo.boundingSphere) d.geo.computeBoundingSphere();
+      q.proxies.set(k, i);
+      q.group.add(i);
+    }
+    g.veg.group.add(q.group);
+  }
+  m.longe = new ILLonge(g);
+  IL.chaoV.segue(p.x, p.z, g.Q.viewDist + 40, 999);
+  m.segue(p.x, p.z, true);
+  // desenho: primeiro a vista longe, depois o jogo por cima
+  const X = g.gfx, rd = X.render, R = X.renderer;
+  R.info.autoReset = false;
+  X.render = function() {
+    R.info.reset();
+    ilCena(g, m);
+    if (m.semLonge) return rd.call(this);
+    m.longe.desenha(R, this.camera);
+    const bg = this.scene.background;
+    this.scene.background = null;
+    R.autoClear = false;
+    R.clearDepth();
+    rd.call(this);
+    R.autoClear = true;
+    this.scene.background = bg;
+  };
+  // no carregamento, prepara um bicho de cada espécie da ilha para não travar depois
+  const wu = X.warmup;
+  X.warmup = function() {
+    const L = w.animals;
+    w.animals = Object.keys(IL_FAUNA).concat("escorpiao").map((id) => ({ sp: SPECIES[id] })).filter((a) => a.sp);
+    try {
+      wu.call(this);
+      R.compile(m.longe.cena, m.longe.cam);
+    } finally {
+      w.animals = L;
+    }
+  };
+  if (!g.tips.has("il_ini")) setTimeout(() => !g.stopped && g.tip("il_ini", "Você está na Praia do Naufrágio. Siga a trilha para o norte: mata, rio, serra, caverna, ruínas e vulcão. Longe da praia o minério é melhor e o perigo também."), 9e3);
+});
+/** Luz, neblina e o que aparece, conforme o jogador está fora ou dentro da caverna. */
+function ilCena(g, m) {
+  const p = g.player, X = g.gfx, k = IL.dentro ? smooth(5, 36, IL.boca[0] - p.x) : 0, c = X.camera.position;
+  if (m.luzQuadro !== g.sky.sunDir.x + g.t * 1e3 + p.x) {
+    m.luzQuadro = g.sky.sunDir.x + g.t * 1e3 + p.x;
+    ilU.uDia.value = 0.1 + 0.9 * g.sky.daylight;
+    const f = X.fog;
+    if (k > 0) {
+      X.sun.intensity *= (1 - k) ** 2;
+      X.hemi.intensity = lerp$1(X.hemi.intensity, 0.85, k);
+      f.color.multiplyScalar(1 - 0.97 * k);
+      f.far = lerp$1(f.far, 95, k);
+    }
+    IL.fundo = k;
+  }
+  const fora = !IL.dentro || IL.boca[0] - c.x < 48;
+  m.semLonge = !fora;
+  IL.chaoV.group.visible = fora;
+  g.veg.group.visible = true;
+  for (const q of g.veg.chunks.values()) if (!fora) q.group.visible = q.ground.visible = false;
+  m.cavV.visible = IL.dentro || Math.hypot(p.x - IL.boca[0], p.z - IL.boca[1]) < g.Q.viewDist;
+  g.veg.cavG.visible = IL.dentro;
+  g.water.mesh.visible = !IL.dentro || IL.boca[0] - c.x < 6 && c.x > IL.boca[0] - 6;
+  if (g.amb?.group) g.amb.group.visible = !IL.dentro;
+  const T = g.torch, F = g.fireLight;
+  ilU.uLamp.value.set(p.x + Math.sin(p.face) * 0.4, p.y + 1.7, p.z + Math.cos(p.face) * 0.4, T.intensity > 0 ? 0.95 + (T.intensity - 13) * 0.03 : 0.13);
+  ilU.uFogo.value.set(F.position.x, F.position.y, F.position.z, F.intensity > 0 ? 1.1 : 0);
+}
+RAMOS.on("tick", (dt, g) => {
+  const w = g.world, hf = w.hf, p = g.player;
+  // queda montado: o susto divide entre o bicho e o dono
+  const M2 = g.mec?.mount;
+  if (M2) {
+    if (!M2.grounded) IL.topoM = Math.max(IL.topoM ?? -1e9, M2.a.y);
+    else if (IL.topoM != null) {
+      const d = IL.topoM - M2.a.y, f = ilCtx(hf, M2.a.x, M2.a.y, M2.a.z, () => hf.waterDepth(M2.a.x, M2.a.z));
+      IL.topoM = null;
+      if (d > 5 && d < 300) ilQueda(g, 4 + (d - 4) * 0.5, f);
+    }
+  } else IL.topoM = null;
+  if (!hf.ilha) return;
+  const m = IL.mundo, D = g.Q.viewDist;
+  ilU.uT.value += dt;
+  if (ilU.uT.value > 3600) ilU.uT.value = 0;
+  // o mundo anda junto com o jogador
+  const pulo = Math.hypot(p.x - (m.ux ?? p.x), p.z - (m.uz ?? p.z)) > 40;
+  m.ux = p.x;
+  m.uz = p.z;
+  m.vez = (m.vez ?? 0) + 1;
+  // cada coisa num quadro diferente, para não somar
+  if (pulo || m.vez % 3 === 0) IL.chaoV.segue(p.x, p.z, D + 40, pulo ? 999 : 1);
+  if (pulo || !IL.dentro && m.vez % 3) m.segue(p.x, p.z, pulo);
+  if (pulo || m.vez % 9 === 1) m.fauna(p.x, p.z, pulo || m.vez === 1);
+  if (!IL.dentro) m.longe.anda(ilU.uT.value, p.x, p.z);
+  const pq = Math.hypot(p.x - m.queda.x, p.z - m.queda.z);
+  m.queda.group.visible = pq < D + 150 && !IL.dentro;
+  if (pq < D + 60) m.queda.anda(ilU.uT.value, g.sky.daylight);
+  if (m.vez % 12 === 0) {
+    if (!IL.dentro) g.fog.reveal(p.x, p.z, 85);
+    const r = IL.dentro ? 8 : hf.gr(hf.m.B, p.x, p.z);
+    if (r && r !== m.reg) {
+      m.regT = (m.regT ?? 0) + 1;
+      if (m.regT > 4) {
+        m.reg = r;
+        m.regT = 0;
+        const k = "il_r" + r;
+        if (!g.tips.has(k) && p.stats.alive) {
+          g.tips.add(k);
+          g.hud.showBanner("Região encontrada", IL.NOMES[r], ["", "Nível 1 a 5", "Nível 5 a 15 · onça à noite", "Nível 10 a 20 · cuidado na água", "Nível 15 a 30 · cobre, estanho e carvão", "Nível 25 a 40 · a entrada da caverna fica a leste", "Nível 35 a 50 · ouro", "Nível 50 a 60 · o calor tira vida", "Nível 25 a 40 · leve uma tocha"][r]);
+        }
+      }
+    } else m.regT = 0;
+  }
+  // lava e calor
+  if (!p.stats.alive || g.dead) {
+    IL.queima = 0;
+    return;
+  }
+  const chao = hf.H(p.x, p.z), lv = hf.lava(p.x, p.z), sub = IL.dentro;
+  IL.lavaT -= dt;
+  if (lv > 0.5 && p.y < (sub ? ILC.PN + 0.5 : chao + 0.7)) {
+    IL.queima = 5;
+    if (IL.lavaT <= 0) {
+      IL.lavaT = 0.4;
+      g.hurt(16, "Lava");
+    }
+  } else if (IL.queima > 0) {
+    IL.queima -= dt;
+    if (p.swimming) IL.queima = 0;
+    else if (IL.lavaT <= 0) {
+      IL.lavaT = 1;
+      g.hurt(4, "Queimando");
+    }
+  }
+  IL.calorT += dt;
+  if (IL.calorT > 2) {
+    IL.calorT = 0;
+    let q = 0;
+    if (sub) q = Math.hypot(p.x - ILC.PX, p.z - ILC.PZ) < ILC.PR + 4.5 ? 1 : 0;
+    else if (Math.hypot(p.x - IL.vulcao[0], p.z - IL.vulcao[1]) < IL.RV + 20) {
+      if (Math.hypot(p.x - IL.vulcao[0], p.z - IL.vulcao[1]) < 78) q = 1.4;
+      else for (let i = 0; i < 8 && !q; i++) if (hf.lava(p.x + Math.cos(i * TAU / 8) * 7, p.z + Math.sin(i * TAU / 8) * 7) > 0.45) q = 1;
+    }
+    if (q && lv < 0.5) {
+      g.tip("il_calor", "O calor da lava tira vida aos poucos. Afaste-se ou vista o traje contra calor.");
+      g.hurt(3 * q, "Calor");
+    }
+  }
+});
+RAMOS.on("salva", (o, g) => {
+  const m = IL.mundo, w = g.world;
+  if (!w.hf.ilha || !m) return;
+  const t = m.agora();
+  o.ilha = { v: 1, y: Math.round(g.player.y * 100) / 100, mud: m.salva(), limpos: m.limpos.slice(-3e3), mortos: [...m.mortos].filter(([, v]) => t - v < 2 * IL_DIA), levados: [...m.levados], pb: w.pbs.map((b, i) => b.ilCav ? i : -1).filter((i) => i >= 0) };
+});
+{
+  const ser = Game.prototype.serialize;
+  Game.prototype.serialize = function() {
+    if (!this.world.hf.ilha) return ser.call(this);
+    // os recursos da ilha vão em ramos.ilha (só o que mudou)
+    const w = this.world, n = w.nodes;
+    w.nodes = [];
+    try {
+      return ser.call(this);
+    } finally {
+      w.nodes = n;
+    }
+  };
+}
+RAMOS.on("matou", (a) => a.ilK && IL.mundo?.mortos.set(a.ilK, IL.mundo.agora()));
+RAMOS.on("domou", (a) => {
+  const L = a.ilK && IL.mundo?.levados;
+  if (L) L.set(a.ilK, (L.get(a.ilK) ?? 0) + 1);
+});
+RAMOS.on("para", (g) => {
+  if (IL.jogo !== g) return;
+  IL.jogo = null;
+  IL.agua = IL.MAR;
+  IL.dentro = false;
+  ShaderChunk.fog_fragment = IL_FOG0;
+});
+/* ---------- coleta ---------- */
+/** O que um ponto de coleta da ilha dá e o que ele pede. undefined se não for da ilha. */
+function ilColeta(n, g) {
+  const d = IL_COLETA[n?.type];
+  if (!d) return void 0;
+  const h = g.player.heldItem;
+  if (d.nv) {
+    const nv = IL_PIC[h] ?? 0;
+    return { item: d.item, ok: nv >= d.nv, precisa: IL_PIC_NOME[d.nv], nivel: d.nv, ferramenta: "picareta", tempo: Math.max(0.3, 0.62 - 0.08 * (nv - d.nv)), qtd: nv > d.nv ? 2 : 1 };
+  }
+  if (d.faca) return { item: d.item, ok: IL_FACA.has(h), precisa: "faca", nivel: 1, ferramenta: "faca", tempo: 0.8, qtd: 1 };
+  return { item: d.item, ok: true, precisa: "", nivel: 0, ferramenta: "", tempo: 0.6, qtd: 1 };
+}
+RAMOS.on("coleta", (n, g) => ilColeta(n, g));
+RAMOS.on("usa", (t, g) => {
+  if (t.kind !== "node") return;
+  const n = t.n, p = g.player, h = p.heldItem;
+  let r = ilColeta(n, g);
+  // picaretas e machado melhores também servem nas pedras e árvores comuns
+  if (!r && n.type === "rock" && IL_PIC[h] > 1) r = { item: "pedra", ok: true, ferramenta: "picareta", tempo: 0.4, qtd: Math.min(3, IL_PIC[h] - 0) };
+  if (!r && n.type === "tree" && h === "machado_ferro") r = { item: "madeira", ok: true, ferramenta: "machado", tempo: 0.36, qtd: 2 };
+  if (!r) return;
+  if (n.amt < 1) return true;
+  p.face = Math.atan2(n.x - p.x, n.z - p.z);
+  if (!r.ok) {
+    p.action = 0.5;
+    g.hud.toast(`Precisa de ${r.precisa} na mão`, "b");
+    return true;
+  }
+  if (p.inv.room(r.item) < 1) {
+    p.action = 0.4;
+    g.hud.toast("Inventário cheio", "b");
+    return true;
+  }
+  p.action = r.tempo;
+  p.actionKind = "work";
+  if (r.ferramenta) RAMOS.emit("anim", { quem: "jogador", tipo: r.ferramenta, dur: r.tempo, alvo: n });
+  const q = g.world.harvest(n, r.qtd);
+  g.give(r.item, q, new Vector3(n.x, n.y + 1.6, n.z));
+  if (r.ferramenta) g.combat.wear(1);
+  return true;
+}, 40);
+RAMOS.on("dica", (t, g) => {
+  if (t.kind !== "node") return;
+  const r = ilColeta(t.n, g), i = RES_INFO[t.n.type];
+  if (!r) return;
+  const mut = (s) => ` <span style="color:var(--mut)">${s}</span>`;
+  if (!r.ok) return `<span class="bad">${i.label}: precisa de ${r.precisa}</span>`;
+  return `<kbd>E</kbd>${i.verb} ${i.label.toLowerCase()}${mut(`(${Math.floor(t.n.amt)})`)}`;
+}, 40);
+if (typeof window !== "undefined") window.__ilha = IL;
+/* ==== fim [ilha] ==== */
+
+/* ==== [mesas_modelos] ==== */
+/*
+ * Modelos das mesas de trabalho e das rochas de minério. Só forma: nada de regra de jogo aqui.
+ *   MMmodelo(id) -> { grupo, raio, altura, meia:{x,z}, fogo?:{x,y,z}, fumaca?:{x,y,z} }   origem no chão, frente +z, metros.
+ *     fogo: centro da brasa. fumaca: boca da chaminé. O objeto "chama" (grupo.getObjectByName) tem origem na base do fogo:
+ *     visible = false apaga (embaixo fica carvão frio) e scale.y faz tremer.  No baú, "tampa" gira em rotation.x (0 a -1.9).
+ *   MMrocha(tipo) -> { geo, mat, raio, altura }   para InstancedMesh (cor por vértice, origem no chão).
+ * Tudo é montado uma vez, mesclado com bake() e guardado; os clones dividem geometria e material.
+ */
+const MM_IDS = ["bancada", "pilao", "forno_argila", "selaria", "flecheiro", "forja", "bigorna", "armadura", "forno_alto", "armas_fogo", "oficina", "bau"];
+const MM_C = {
+  mad: 9857604, madE: 6833712, madC: 12556381, tora: 7228968, corte: 13412718, pedra: 9209471, pedraE: 6643806, pedraC: 11182751,
+  tijolo: 11754554, tijoloE: 9126697, barro: 12681292, barroC: 14129252, carvao: 2499619, preto: 1511186, ferro: 7304309, ferroE: 4410957, ferroC: 11120824,
+  bronze: 13207614, ouro: 15254074, aco: 9412266, tita: 11122895, couro: 9063990, couroE: 5979168, couroC: 12156490, corda: 14205050, palha: 13806938, palhaE: 11109688,
+  cru: 15260864, verde: 5937722, verdeE: 3829290, roxo: 7753896, verm: 12076076, amar: 14263601, azul: 4161448, agua: 4888254, osso: 15262164, papel: 3109512, vidro: 10475232
+};
+/* --- texturas de 16 px em tons de cinza: a cor vem do vértice --- */
+const MM_TEX = {};
+function MMtex(tipo) {
+  return MM_TEX[tipo] ??= new MeshLambertMaterial({
+    vertexColors: true,
+    map: tipo === "madeira" ? pixelTex("mm_madeira", (x, y) => {
+      const v = x === 0 ? 0.66 : (x % 5 === 2 && hash(x, y >> 2, 61) > 0.35 ? 0.82 : 0.93 + hash(x, y >> 1, 62) * 0.09);
+      const no = Math.hypot(x - 10, (y - 6) * 0.6) < 1.5 ? 0.75 : 1;
+      return mul([250, 250, 250], v * no);
+    }) : pixelTex("mm_tijolo", (x, y) => {
+      const f = y >> 2, xx = (x + (f & 1) * 4) % 16;
+      const v = y % 4 === 0 || xx % 8 === 0 ? 0.7 : 0.88 + hash(xx >> 3, f, 63) * 0.14 + hash(x, y, 64) * 0.05;
+      return mul([245, 245, 245], v);
+    })
+  });
+}
+const MM_FOGO = new MeshBasicMaterial({ vertexColors: true });
+/** Montador: b = caixa lisa, m = caixa de madeira, t = caixa de tijolo, c = cilindro (pode afinar), l = caixa entre dois pontos. */
+class MMMonta {
+  constructor(g, seco, seed = 7) {
+    this.g = g;
+    this.seco = seco;
+    this.r = makeRng(seed);
+    this.ox = this.oy = this.oz = 0;
+    this.a = this.n = 0;
+    this.sombra = true;
+  }
+  /** Muda a origem (e o giro em y) das próximas peças. */
+  em(x, y, z, a = 0) {
+    this.ox = x;
+    this.oy = y;
+    this.oz = z;
+    this.a = a;
+    return this;
+  }
+  poe(geo, cor, x, y, z, rx, ry, rz, material) {
+    const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new Color(cor), k = this.sombra ? 0.95 + this.r() * 0.1 : 1;
+    geo.computeBoundingBox();
+    const y0 = geo.boundingBox.min.y, h = geo.boundingBox.max.y - y0 || 1;
+    for (let i = 0; i < p.count; i++) {
+      const f = this.sombra ? k * (0.8 + 0.2 * Math.min(1, (p.getY(i) - y0) / h)) : 1;
+      col[i * 3] = c.r * f;
+      col[i * 3 + 1] = c.g * f;
+      col[i * 3 + 2] = c.b * f;
+    }
+    geo.setAttribute("color", new BufferAttribute(col, 3));
+    const S = Math.sin(this.a), K = Math.cos(this.a);
+    const o = mesh(geo, material ?? mat(16777215), x * K + z * S + this.ox, y + this.oy, z * K - x * S + this.oz);
+    o.rotation.order = "YXZ";
+    o.rotation.set(rx, ry + this.a, rz);
+    this.g.add(o);
+    this.n++;
+    return o;
+  }
+  b(cor, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
+    return this.poe(new BoxGeometry(sx, sy, sz), cor, x, y, z, rx, ry, rz);
+  }
+  /** Caixa com textura; o veio da madeira segue o lado mais comprido. */
+  x(tipo, cor, sx, sy, sz, x, y, z, rx, ry, rz) {
+    const geo = new BoxGeometry(sx, sy, sz);
+    if (this.seco) return this.poe(geo, cor, x, y, z, rx, ry, rz);
+    const S = [sx, sy, sz], L = S.indexOf(Math.max(...S)), uv = geo.attributes.uv, a = tipo === "madeira" ? 0.3 : 0.44, b = tipo === "madeira" ? 0.7 : 0.44;
+    const o1 = Math.floor(this.r() * 16) / 16, o2 = Math.floor(this.r() * 16) / 16;
+    for (let i = 0; i < 24; i++) {
+      const f = i >> 2, U = f < 2 ? 2 : 0, V = f === 2 || f === 3 ? 2 : 1, u = uv.getX(i) * S[U], v = uv.getY(i) * S[V];
+      if (tipo !== "madeira") uv.setXY(i, u / a, v / b);
+      else if (U === L) uv.setXY(i, v / a + o1, u / b + o2);
+      else uv.setXY(i, u / a + o1, v / b + o2);
+    }
+    return this.poe(geo, cor, x, y, z, rx, ry, rz, MMtex(tipo));
+  }
+  m(cor, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
+    return this.x("madeira", cor, sx, sy, sz, x, y, z, rx, ry, rz);
+  }
+  t(cor, sx, sy, sz, x, y, z, rx = 0, ry = 0, rz = 0) {
+    return this.x("tijolo", cor, sx, sy, sz, x, y, z, rx, ry, rz);
+  }
+  c(cor, r0, r1, h, x, y, z, rx = 0, ry = 0, rz = 0, lados = 8) {
+    return this.poe(new CylinderGeometry(r1, r0, h, lados), cor, x, y, z, rx, ry, rz);
+  }
+  l(cor, e, x1, y1, z1, x2, y2, z2, e2 = e) {
+    const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1, L = Math.hypot(dx, dy, dz);
+    return this.b(cor, e, e2, L, (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, -Math.asin(dy / L), Math.atan2(dx, dz), 0);
+  }
+  /* --- peças que se repetem --- */
+  /** Mesa de tábuas: tampo em y = h, 4 pés, travessas e prateleira. */
+  mesa(w, d, h, o = {}) {
+    const cor = o.cor ?? MM_C.mad, pe = o.pe ?? MM_C.madE, e = o.e ?? 0.08, n = o.n ?? 4, hw = w / 2 - 0.12, hd = d / 2 - 0.1;
+    for (let i = 0; i < n; i++) this.m(cor, w - (i % 2) * 0.04, e, d / n - 0.012, (i % 2) * 0.01, h - e / 2, -d / 2 + d / n * (i + 0.5));
+    for (const a of [-1, 1]) for (const b of [-1, 1]) this.m(pe, 0.12, h - e, 0.12, a * hw, (h - e) / 2, b * hd);
+    for (const b of [-1, 1]) this.m(pe, w - 0.3, 0.1, 0.05, 0, h - e - 0.06, b * hd);
+    if (o.prat !== false) {
+      const y = o.prat ?? 0.22;
+      for (const b of [-1, 1]) this.m(cor, w - 0.2, 0.045, d / 2 - 0.09, 0, y, b * (d / 4 - 0.02));
+    }
+  }
+  martelo(x, y, z, ry = 0, s = 1, cabo = MM_C.madC) {
+    const S = Math.sin(ry), K = Math.cos(ry);
+    this.b(cabo, 0.035 * s, 0.03 * s, 0.32 * s, x, y, z, 0, ry, 0);
+    this.b(MM_C.ferroE, 0.16 * s, 0.07 * s, 0.07 * s, x - S * 0.15 * s, y + 0.01, z - K * 0.15 * s, 0, ry, 0);
+  }
+  /** Morsa presa na beira da mesa; (x,y,z) = centro do pé, no tampo. */
+  morsa(x, y, z, cor = MM_C.ferro) {
+    this.b(MM_C.ferroE, 0.2, 0.05, 0.22, x, y + 0.025, z);
+    this.b(cor, 0.1, 0.09, 0.3, x, y + 0.09, z + 0.03);
+    this.b(cor, 0.22, 0.14, 0.06, x, y + 0.18, z - 0.03);
+    this.b(cor, 0.22, 0.14, 0.06, x, y + 0.18, z + 0.1);
+    this.b(MM_C.ferroC, 0.2, 0.03, 0.02, x, y + 0.24, z + 0.008);
+    this.c(MM_C.ferroC, 0.022, 0.022, 0.16, x, y + 0.09, z + 0.24, Math.PI / 2, 0, 0, 6);
+    this.c(MM_C.ferroC, 0.014, 0.014, 0.24, x, y + 0.09, z + 0.3, 0, 0, 1.3, 6);
+  }
+  balde(x, z, liquido = MM_C.agua, s = 1) {
+    this.c(MM_C.mad, 0.15 * s, 0.19 * s, 0.32 * s, x, 0.16 * s, z, 0, 0.3, 0, 10);
+    this.c(MM_C.ferroE, 0.165 * s, 0.17 * s, 0.03 * s, x, 0.09 * s, z, 0, 0.3, 0, 10);
+    this.c(MM_C.ferroE, 0.187 * s, 0.192 * s, 0.03 * s, x, 0.25 * s, z, 0, 0.3, 0, 10);
+    this.c(liquido, 0.165 * s, 0.165 * s, 0.01, x, 0.322 * s, z, 0, 0.3, 0, 10);
+  }
+  lingotes(cor, x, y, z, ry = 0) {
+    const K = Math.cos(ry), S = Math.sin(ry);
+    for (const [a, h] of [[-0.075, 0], [0.075, 0], [0, 1]]) this.b(cor, 0.12, 0.06, 0.26, x + a * K, y + 0.032 + h * 0.063, z - a * S, 0, ry + (h ? 0.12 : 0), 0);
+  }
+  pote(x, y, z, s = 1, cor = MM_C.barro) {
+    this.c(cor, 0.09 * s, 0.15 * s, 0.14 * s, x, y + 0.07 * s, z);
+    this.c(cor, 0.15 * s, 0.09 * s, 0.1 * s, x, y + 0.19 * s, z);
+    this.c(MM_C.barroC, 0.09 * s, 0.11 * s, 0.04 * s, x, y + 0.26 * s, z);
+    this.c(MM_C.preto, 0.08 * s, 0.08 * s, 0.01, x, y + 0.281 * s, z);
+  }
+  cuia(x, y, z, cheio, s = 1) {
+    this.c(MM_C.couroE, 0.05 * s, 0.12 * s, 0.08 * s, x, y + 0.04 * s, z);
+    this.c(cheio, 0.1 * s, 0.1 * s, 0.012, x, y + 0.081 * s, z);
+  }
+  /** Roda dentada virada para +z. */
+  roda(cor, r, x, y, z, dentes = 8, gira = 0) {
+    this.c(cor, r, r, 0.06, x, y, z, Math.PI / 2, 0, 0, 12);
+    for (let i = 0; i < dentes; i++) {
+      const a = gira + i / dentes * Math.PI * 2;
+      this.b(cor, r * 0.3, r * 0.3, 0.055, x + Math.cos(a) * r * 1.06, y + Math.sin(a) * r * 1.06, z, 0, 0, a);
+    }
+    this.c(MM_C.ferroE, r * 0.62, r * 0.62, 0.02, x, y, z + 0.035, Math.PI / 2, 0, 0, 12);
+    for (const a of [0, Math.PI / 2]) this.b(cor, r * 1.25, r * 0.17, 0.02, x, y, z + 0.047, 0, 0, a + gira);
+    this.c(MM_C.ferroC, r * 0.2, r * 0.2, 0.05, x, y, z + 0.055, Math.PI / 2, 0, 0, 8);
+  }
+}
+const MM_FAZ = {
+  bancada(k) {
+    k.mesa(1.9, 0.85, 0.9);
+    for (const s of [-1, 1]) k.m(MM_C.madE, 0.09, 0.8, 0.07, s * 0.8, 1.24, -0.4);
+    for (let i = 0; i < 3; i++) k.m(i % 2 ? MM_C.mad : MM_C.madC, 1.78, 0.19, 0.035, 0, 1.13 + i * 0.2, -0.36);
+    k.m(MM_C.madE, 1.86, 0.05, 0.16, 0, 1.66, -0.35);
+    // ferramentas penduradas: martelo, serrote, machadinha, formões
+    k.b(MM_C.madC, 0.045, 0.34, 0.035, -0.68, 1.28, -0.32), k.b(MM_C.ferroE, 0.2, 0.08, 0.07, -0.68, 1.46, -0.31);
+    k.b(MM_C.ferroC, 0.44, 0.13, 0.014, -0.2, 1.42, -0.325, 0, 0, -0.12), k.b(MM_C.ferroC, 0.4, 0.05, 0.012, -0.19, 1.35, -0.325, 0, 0, -0.02);
+    k.b(MM_C.verm, 0.13, 0.19, 0.045, -0.46, 1.43, -0.32), k.b(MM_C.madC, 0.05, 0.4, 0.035, 0.28, 1.31, -0.32);
+    k.b(MM_C.ferro, 0.17, 0.14, 0.04, 0.33, 1.46, -0.315), k.b(MM_C.ferroC, 0.03, 0.17, 0.042, 0.42, 1.46, -0.315);
+    for (let i = 0; i < 3; i++) k.b(MM_C.amar, 0.04, 0.13, 0.04, 0.58 + i * 0.1, 1.45, -0.32), k.b(MM_C.ferroC, 0.03, 0.15 + i * 0.03, 0.015, 0.58 + i * 0.1, 1.31 - i * 0.015, -0.32);
+    k.morsa(0.68, 0.9, 0.28);
+    // tábua meio serrada, plaina, caixa de pregos
+    k.m(MM_C.madC, 0.95, 0.05, 0.2, -0.25, 0.925, 0.16, 0, 0.08, 0);
+    k.b(MM_C.ferroC, 0.4, 0.012, 0.12, 0.02, 1.03, 0.14, 1.35, 1.45, 0.25), k.b(MM_C.verm, 0.04, 0.16, 0.13, 0.05, 1.12, 0.34, 0.2, 0.1, 0);
+    k.b(MM_C.madE, 0.1, 0.08, 0.28, -0.72, 0.94, -0.12, 0, 0.5, 0), k.b(MM_C.ferroC, 0.07, 0.1, 0.03, -0.73, 0.99, -0.13, 0.5, 0.5, 0), k.b(MM_C.mad, 0.04, 0.08, 0.05, -0.68, 1.01, -0.04, 0.2, 0.5, 0);
+    k.b(MM_C.madE, 0.22, 0.09, 0.16, 0.32, 0.945, -0.18, 0, -0.2, 0), k.b(MM_C.ferro, 0.18, 0.02, 0.12, 0.32, 0.985, -0.18, 0, -0.2, 0);
+    for (let i = 0; i < 4; i++) k.b(MM_C.palha, 0.05, 0.015, 0.03, -0.5 + i * 0.13, 0.908, 0.34 + (i % 2) * 0.04, 0, i, 0);
+    // prateleira de baixo: toras, pedras, corda
+    for (const [y, z] of [[0.32, -0.16], [0.32, 0.02], [0.47, -0.07]]) k.c(MM_C.tora, 0.085, 0.085, 0.7, -0.38, y, z, 0, 0, Math.PI / 2), k.c(MM_C.corte, 0.07, 0.07, 0.71, -0.38, y, z, 0, 0, Math.PI / 2);
+    k.b(MM_C.pedra, 0.26, 0.2, 0.24, 0.24, 0.34, 0, 0, 0.3, 0), k.b(MM_C.pedraC, 0.2, 0.15, 0.2, 0.48, 0.32, 0.08, 0, -0.4, 0);
+    k.c(MM_C.corda, 0.11, 0.11, 0.07, 0.62, 0.28, -0.16), k.c(MM_C.corda, 0.09, 0.09, 0.06, 0.62, 0.345, -0.16);
+  },
+  pilao(k) {
+    // roda de pedras
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * 6.283;
+      k.b(i % 3 ? MM_C.pedra : MM_C.pedraC, 0.27, 0.1 + (i % 3) * 0.025, 0.22, -0.42 + Math.cos(a) * 0.5, 0.05, 0.12 + Math.sin(a) * 0.5, 0, -a + 0.2 * (i % 2), 0);
+    }
+    // pilão de tronco escavado, em forma de taça
+    k.em(-0.42, 0, 0.12);
+    k.c(MM_C.tora, 0.25, 0.21, 0.2, 0, 0.1, 0, 0, 0, 0, 10), k.c(MM_C.tora, 0.15, 0.17, 0.14, 0, 0.26, 0, 0, 0, 0, 10);
+    k.c(MM_C.mad, 0.17, 0.3, 0.2, 0, 0.42, 0, 0, 0, 0, 10), k.c(MM_C.mad, 0.3, 0.31, 0.28, 0, 0.66, 0, 0, 0, 0, 10);
+    k.c(MM_C.verm, 0.308, 0.311, 0.05, 0, 0.6, 0, 0, 0, 0, 10), k.c(MM_C.preto, 0.309, 0.312, 0.025, 0, 0.67, 0, 0, 0, 0, 10);
+    k.c(MM_C.corte, 0.31, 0.29, 0.03, 0, 0.815, 0, 0, 0, 0, 10), k.c(MM_C.couroE, 0.23, 0.23, 0.012, 0, 0.828, 0, 0, 0, 0, 10), k.c(MM_C.roxo, 0.18, 0.15, 0.03, 0, 0.845, 0, 0, 0, 0, 7);
+    // mão de pilão
+    k.c(MM_C.madC, 0.075, 0.055, 0.3, 0.05, 0.98, 0, 0, 0, -0.22), k.c(MM_C.madC, 0.04, 0.04, 0.42, 0.13, 1.33, 0, 0, 0, -0.22), k.c(MM_C.madC, 0.05, 0.07, 0.28, 0.206, 1.67, 0, 0, 0, -0.22);
+    // banca baixa com cuias
+    k.em(0.52, 0, 0);
+    k.m(MM_C.madE, 0.95, 0.07, 0.5, 0, 0.5, 0.05);
+    for (const s of [-1, 1]) k.m(MM_C.madE, 0.08, 0.47, 0.42, s * 0.36, 0.235, 0.05);
+    k.cuia(-0.32, 0.535, 0.17, MM_C.verm), k.cuia(-0.03, 0.535, 0.2, MM_C.verde, 1.1), k.cuia(0.27, 0.535, 0.18, MM_C.amar);
+    k.pote(0.3, 0.535, -0.06, 0.95), k.b(MM_C.pedra, 0.34, 0.05, 0.22, -0.18, 0.56, -0.07, 0, 0.15, 0), k.c(MM_C.pedraC, 0.035, 0.035, 0.22, -0.18, 0.62, -0.06, 0, 0.15, Math.PI / 2);
+    k.pote(-0.1, 0, 0.02, 1.15, MM_C.barroC);
+    // varal de ervas
+    k.em(0, 0, -0.42);
+    for (const s of [-1, 1]) k.l(MM_C.tora, 0.07, s * 0.9, 0, 0, s * 0.86, 1.8, 0), k.l(MM_C.tora, 0.05, s * 0.86, 1.72, 0, s * 0.76, 1.92, 0);
+    k.c(MM_C.madE, 0.03, 0.03, 1.95, 0, 1.78, 0, 0, 0, Math.PI / 2, 6);
+    const erva = [MM_C.verde, MM_C.roxo, MM_C.verdeE, MM_C.amar, MM_C.verde, MM_C.roxo];
+    for (let i = 0; i < 6; i++) {
+      const x = -0.66 + i * 0.26, h = 0.24 + (i * 7 % 3) * 0.05;
+      k.b(MM_C.corda, 0.05, 0.1, 0.05, x, 1.71, 0), k.b(erva[i], 0.14, h, 0.12, x, 1.66 - h / 2, 0, 0, i, 0), k.b(i % 2 ? MM_C.verdeE : erva[i], 0.09, 0.1, 0.17, x, 1.63 - h, 0, 0, i * 2, 0);
+    }
+    // maracá do pajé
+    k.em(0, 0, 0);
+    k.c(MM_C.verm, 0.05, 0.07, 0.07, 0.9, 0.62, 0.13), k.c(MM_C.amar, 0.07, 0.03, 0.06, 0.9, 0.685, 0.13), k.b(MM_C.madE, 0.03, 0.1, 0.03, 0.9, 0.56, 0.13), k.b(MM_C.azul, 0.02, 0.15, 0.05, 0.9, 0.77, 0.13, 0, 0, 0.25), k.b(MM_C.verm, 0.02, 0.14, 0.05, 0.92, 0.76, 0.13, 0, 0, -0.35);
+  },
+  forno_argila(k, f) {
+    // base de pedra com vão de lenha
+    for (const s of [-1, 1]) k.b(MM_C.pedra, 0.38, 0.46, 1.3, s * 0.52, 0.23, -0.05);
+    k.b(MM_C.pedraE, 0.7, 0.46, 0.7, 0, 0.23, -0.35), k.b(MM_C.pedraC, 1.5, 0.12, 1.4, 0, 0.52, -0.05);
+    for (const [x, y, z, a] of [[-0.56, 0.12, 0.6, 0], [-0.46, 0.34, 0.6, 0], [0.58, 0.13, 0.6, 0], [0.48, 0.35, 0.6, 0]]) k.b(a ? MM_C.pedraE : MM_C.pedraC, 0.24, 0.17, 0.06, x, y, z);
+    for (const [x, y] of [[-0.2, 0.09], [0, 0.09], [0.2, 0.09], [-0.1, 0.25], [0.1, 0.25]]) k.c(MM_C.tora, 0.085, 0.085, 0.5, x, y, 0.34, Math.PI / 2, 0, 0, 7), k.c(MM_C.corte, 0.065, 0.065, 0.51, x, y, 0.34, Math.PI / 2, 0, 0, 7);
+    // cúpula de barro
+    const cup = [[0.64, 0.66, 0.2], [0.66, 0.6, 0.2], [0.6, 0.46, 0.18], [0.46, 0.24, 0.13]];
+    let y = 0.58;
+    cup.forEach(([a, b, h], i) => {
+      k.c(i % 2 ? MM_C.barroC : MM_C.barro, a, b, h, 0, y + h / 2, -0.1, 0, 0.26, 0, 12);
+      y += h;
+    });
+    k.c(MM_C.barro, 0.24, 0.2, 0.04, 0, y + 0.02, -0.1, 0, 0.26, 0, 12);
+    for (const [x, yy, z, r] of [[0.52, 0.95, 0.28, 0.9], [-0.55, 0.85, 0.24, -1], [0.3, 1.2, 0.2, 0.5]]) k.b(MM_C.tijoloE, 0.13, 0.025, 0.05, x, yy, z, -0.5, r, 0.4);
+    // boca em arco
+    k.b(MM_C.preto, 0.44, 0.36, 0.3, 0, 0.77, 0.4);
+    for (const s of [-1, 1]) k.b(MM_C.tijolo, 0.11, 0.3, 0.26, s * 0.27, 0.73, 0.46), k.b(MM_C.tijoloE, 0.11, 0.16, 0.26, s * 0.215, 0.93, 0.46, 0, 0, s * 0.75);
+    k.b(MM_C.tijolo, 0.32, 0.11, 0.27, 0, 1, 0.46), k.b(MM_C.pedraC, 0.7, 0.05, 0.18, 0, 0.6, 0.64);
+    k.b(MM_C.carvao, 0.4, 0.05, 0.12, 0, 0.605, 0.53);
+    // chaminé, potes, tijolos e pá
+    k.c(MM_C.barro, 0.13, 0.11, 0.5, 0, 1.42, -0.36), k.c(MM_C.barroC, 0.14, 0.15, 0.07, 0, 1.68, -0.36), k.c(MM_C.preto, 0.1, 0.1, 0.01, 0, 1.72, -0.36);
+    k.pote(0.95, 0, 0.3, 1.25), k.pote(0.98, 0, -0.1, 0.9, MM_C.barroC);
+    for (let i = 0; i < 5; i++) k.b(i % 2 ? MM_C.tijolo : MM_C.tijoloE, 0.24, 0.08, 0.12, -0.96 + (i > 2 ? 0.03 : 0), 0.04 + (i / 2 | 0) * 0.082, 0.22 + (i % 2) * 0.14, 0, i > 2 ? 0.1 : 0, 0);
+    k.l(MM_C.madC, 0.04, 0.8, 0.05, 0.62, 0.7, 1.5, 0.2), k.b(MM_C.madC, 0.24, 0.34, 0.03, 0.69, 1.62, 0.17, -0.28, 0.05, 0.06);
+    f.fogo(0, 0.63, 0.5, 0.34, 0.09, 0.24), f.sai(0, 1.75, -0.36);
+  },
+  selaria(k) {
+    // cavalete com a sela
+    k.em(-0.6, 0, 0.12, 0.95);
+    k.m(MM_C.madE, 0.16, 0.12, 1.05, 0, 0.8, 0);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) k.l(MM_C.mad, 0.07, a * 0.3, 0, b * 0.42, a * 0.04, 0.8, b * 0.36);
+    for (const b of [-1, 1]) k.m(MM_C.mad, 0.42, 0.06, 0.05, 0, 0.35, b * 0.4);
+    k.b(MM_C.azul, 0.46, 0.05, 0.78, 0, 0.87, 0), k.b(MM_C.amar, 0.47, 0.052, 0.06, 0, 0.87, 0.3), k.b(MM_C.amar, 0.47, 0.052, 0.06, 0, 0.87, -0.3);
+    for (const s of [-1, 1]) {
+      k.b(MM_C.azul, 0.05, 0.34, 0.78, s * 0.25, 0.72, 0, 0, 0, s * 0.22), k.b(MM_C.amar, 0.055, 0.05, 0.785, s * 0.283, 0.58, 0, 0, 0, s * 0.22);
+      k.b(MM_C.couroC, 0.05, 0.4, 0.42, s * 0.29, 0.75, 0.04, 0, 0, s * 0.2), k.b(MM_C.couroE, 0.03, 0.36, 0.05, s * 0.35, 0.56, 0.06, 0, 0, s * 0.06);
+      k.b(MM_C.ferroC, 0.04, 0.03, 0.17, s * 0.365, 0.28, 0.06), k.b(MM_C.ferroC, 0.03, 0.12, 0.025, s * 0.365, 0.34, 0.135), k.b(MM_C.ferroC, 0.03, 0.12, 0.025, s * 0.365, 0.34, -0.015);
+    }
+    k.b(MM_C.couroC, 0.4, 0.09, 0.56, 0, 0.94, 0), k.b(MM_C.couro, 0.32, 0.05, 0.36, 0, 1, 0.02), k.b(MM_C.couroC, 0.38, 0.17, 0.09, 0, 1.04, -0.27, -0.25, 0, 0), k.b(MM_C.couroE, 0.32, 0.06, 0.08, 0, 1.14, -0.3, -0.25, 0, 0);
+    k.b(MM_C.couroC, 0.24, 0.15, 0.09, 0, 1.03, 0.26, 0.2, 0, 0), k.c(MM_C.couroE, 0.04, 0.06, 0.12, 0, 1.15, 0.29, 0.3, 0, 0);
+    // banca de costura
+    k.em(0.5, 0, 0.05);
+    k.mesa(1.05, 0.72, 0.82, { n: 3, prat: 0.2 });
+    k.b(MM_C.couroC, 0.62, 0.02, 0.44, -0.08, 0.832, 0.06, 0, 0.12, 0), k.b(MM_C.couro, 0.3, 0.022, 0.24, -0.16, 0.852, 0.1, 0, -0.3, 0);
+    for (let i = 0; i < 4; i++) k.b(MM_C.cru, 0.03, 0.006, 0.012, -0.24 + i * 0.06, 0.866, 0.2 + i * 0.018 - 0.02, 0, -0.3, 0);
+    k.c(MM_C.corda, 0.05, 0.05, 0.11, 0.4, 0.875, -0.2), k.c(MM_C.madE, 0.06, 0.06, 0.02, 0.4, 0.94, -0.2), k.c(MM_C.verm, 0.045, 0.045, 0.1, 0.28, 0.87, -0.24);
+    k.b(MM_C.ferroC, 0.16, 0.012, 0.09, 0.33, 0.83, 0.12, 0, 0.6, 0), k.b(MM_C.madC, 0.04, 0.04, 0.13, 0.4, 0.84, 0.21, 0, 0.6, 0), k.martelo(0.4, 0.84, 0.02, 1.3, 0.75);
+    k.c(MM_C.couro, 0.09, 0.09, 0.62, -0.08, 0.32, -0.1, 0, 0, Math.PI / 2), k.c(MM_C.couroC, 0.075, 0.075, 0.66, -0.06, 0.31, 0.1, 0, 0, Math.PI / 2), k.c(MM_C.couroE, 0.07, 0.07, 0.58, -0.08, 0.46, 0, 0, 0, Math.PI / 2);
+    // varal com couros e cabresto
+    k.em(0, 0, -0.44);
+    for (const s of [-1, 1]) k.m(MM_C.madE, 0.09, 1.75, 0.09, s * 0.98, 0.875, 0);
+    k.m(MM_C.madE, 2.1, 0.08, 0.08, 0, 1.72, 0);
+    k.b(MM_C.couroC, 0.56, 0.62, 0.03, 0.62, 1.39, 0.03), k.b(MM_C.couroC, 0.2, 0.2, 0.03, 0.42, 1.04, 0.03, 0, 0, 0.3), k.b(MM_C.couroC, 0.2, 0.2, 0.03, 0.82, 1.04, 0.03, 0, 0, -0.3), k.b(MM_C.cru, 0.26, 0.3, 0.032, 0.62, 1.42, 0.032, 0, 0, 0.2);
+    k.b(MM_C.couro, 0.4, 0.5, 0.03, 0.08, 1.45, 0.03), k.b(MM_C.couro, 0.16, 0.18, 0.03, -0.06, 1.16, 0.03, 0, 0, 0.35), k.b(MM_C.couro, 0.16, 0.18, 0.03, 0.22, 1.16, 0.03, 0, 0, -0.35);
+    for (const s of [-1, 1]) k.b(MM_C.couroE, 0.035, 0.42, 0.03, -0.55 + s * 0.12, 1.5, 0.05);
+    k.b(MM_C.couroE, 0.27, 0.035, 0.03, -0.55, 1.3, 0.05), k.c(MM_C.ouro, 0.04, 0.04, 0.03, -0.55, 1.3, 0.07, Math.PI / 2);
+  },
+  flecheiro(k) {
+    k.mesa(1.7, 0.75, 0.85, { cor: MM_C.madC, pe: MM_C.tora, n: 3 });
+    // armação com o arco deitado (bem visível de longe)
+    for (const s of [-1, 1]) k.l(MM_C.tora, 0.08, s * 0.76, 0, -0.42, s * 0.76, 2.0, -0.36), k.b(MM_C.corda, 0.1, 0.09, 0.1, s * 0.76, 1.93, -0.36);
+    k.c(MM_C.tora, 0.04, 0.04, 1.9, 0, 1.94, -0.36, 0, 0, Math.PI / 2), k.c(MM_C.tora, 0.035, 0.035, 1.6, 0, 1.22, -0.36, 0, 0, Math.PI / 2);
+    const P = [[-0.8, 1.42], [-0.62, 1.5], [-0.38, 1.66], [-0.13, 1.735], [0.13, 1.735], [0.38, 1.66], [0.62, 1.5], [0.8, 1.42]];
+    for (let i = 0; i < 7; i++) k.l(i === 3 ? MM_C.verm : MM_C.amar, 0.06, P[i][0], P[i][1], -0.28, P[i + 1][0], P[i + 1][1], -0.28, i % 6 ? 0.07 : 0.05);
+    k.b(MM_C.cru, 1.56, 0.016, 0.016, 0, 1.43, -0.28);
+    for (const s of [-1, 1]) k.b(MM_C.corda, 0.02, 0.26, 0.02, s * 0.3, 1.82, -0.3), k.b(MM_C.verm, 0.07, 0.08, 0.075, s * 0.5, 1.58, -0.28, 0, 0, s * 0.5);
+    // cocar de penas pendurado na travessa de baixo
+    const pen = [MM_C.verm, MM_C.azul, MM_C.amar, MM_C.verm, MM_C.verde, MM_C.azul];
+    for (let i = 0; i < 6; i++) k.b(pen[i], 0.055, 0.2, 0.014, -0.5 + i * 0.09, 1.08, -0.33, 0, 0, (i - 2.5) * 0.07), k.b(MM_C.cru, 0.056, 0.05, 0.015, -0.5 + i * 0.09 + (i - 2.5) * 0.008, 0.985, -0.33, 0, 0, (i - 2.5) * 0.07);
+    // flechas em montagem no tampo
+    for (let i = 0; i < 3; i++) {
+      const z = 0.05 + i * 0.1, x = -0.25 + i * 0.05;
+      k.b(MM_C.palha, 0.9, 0.018, 0.018, x, 0.862, z), k.b(i === 1 ? MM_C.azul : MM_C.verm, 0.16, 0.012, 0.055, x - 0.35, 0.866, z), k.b(MM_C.osso, 0.08, 0.02, 0.045, x + 0.48, 0.862, z), k.b(MM_C.osso, 0.035, 0.018, 0.022, x + 0.535, 0.862, z);
+    }
+    k.cuia(0.5, 0.85, -0.14, MM_C.roxo, 1.1), k.cuia(0.24, 0.85, -0.18, MM_C.osso, 0.9);
+    k.b(MM_C.pedra, 0.16, 0.05, 0.12, 0.66, 0.875, 0.16, 0, 0.4, 0), k.b(MM_C.pedraE, 0.05, 0.03, 0.09, 0.52, 0.865, 0.22, 0, 1, 0), k.c(MM_C.corda, 0.08, 0.08, 0.06, -0.62, 0.88, -0.18), k.c(MM_C.corda, 0.06, 0.06, 0.05, -0.62, 0.93, -0.18);
+    // aljava com feixe de flechas ao lado
+    k.em(1.02, 0, 0.12);
+    k.c(MM_C.couro, 0.12, 0.15, 0.62, 0, 0.31, 0), k.c(MM_C.couroE, 0.155, 0.155, 0.05, 0, 0.56, 0), k.c(MM_C.couroE, 0.13, 0.13, 0.05, 0, 0.12, 0), k.c(MM_C.preto, 0.13, 0.13, 0.01, 0, 0.625, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05, x = Math.cos(a) * 0.07, z = Math.sin(a) * 0.07, h = 1.12 + (i % 3) * 0.05;
+      k.l(MM_C.palha, 0.018, x * 0.6, 0.6, z * 0.6, x * 1.6, h, z * 1.6), k.b(pen[i], 0.055, 0.17, 0.012, x * 1.5, h - 0.09, z * 1.5, 0, a, 0);
+    }
+    // zarabatana encostada e feixe de varas na prateleira
+    k.em(0, 0, 0);
+    k.l(MM_C.madE, 0.04, -0.98, 0, 0.12, -0.86, 2.15, -0.34), k.l(MM_C.corda, 0.05, -0.955, 0.45, 0.024, -0.949, 0.55, 0.002), k.l(MM_C.verm, 0.05, -0.88, 1.8, -0.264, -0.877, 1.86, -0.277);
+    for (let i = 0; i < 5; i++) k.b(i % 2 ? MM_C.palha : MM_C.palhaE, 1.1, 0.035, 0.035, -0.05, 0.27 + (i > 2 ? 0.035 : 0), -0.1 + (i % 3) * 0.05, 0, 0.02 * i, 0);
+    k.b(MM_C.corda, 0.05, 0.09, 0.18, 0.2, 0.285, -0.05), k.b(MM_C.corda, 0.05, 0.09, 0.18, -0.35, 0.285, -0.05);
+  },
+  forja(k, f) {
+    // fornalha
+    k.t(MM_C.tijolo, 1.3, 0.7, 0.95, 0.2, 0.35, -0.05), k.b(MM_C.pedraE, 1.4, 0.12, 1.05, 0.2, 0.06, -0.05);
+    k.b(MM_C.preto, 0.46, 0.3, 0.02, 0.2, 0.3, 0.43), k.b(MM_C.pedraC, 0.62, 0.08, 0.05, 0.2, 0.48, 0.44);
+    k.c(MM_C.tora, 0.05, 0.05, 0.3, 0.1, 0.2, 0.4, Math.PI / 2, 0, 0, 6), k.c(MM_C.tora, 0.05, 0.05, 0.3, 0.26, 0.2, 0.4, Math.PI / 2, 0, 0, 6);
+    for (const s of [-1, 1]) k.b(MM_C.pedraC, 0.16, 0.14, 1.02, 0.2 + s * 0.6, 0.77, -0.05);
+    k.b(MM_C.pedraC, 1.06, 0.14, 0.15, 0.2, 0.77, 0.38), k.b(MM_C.carvao, 1.06, 0.06, 0.8, 0.2, 0.72, -0.08);
+    for (let i = 0; i < 8; i++) k.b(i % 3 ? MM_C.carvao : MM_C.ferroE, 0.12, 0.1, 0.11, 0.2 + Math.cos(i * 0.785) * 0.38, 0.77, -0.02 + Math.sin(i * 0.785) * 0.24, i, i * 2, 0);
+    // coifa e chaminé
+    for (const s of [-1, 1]) k.t(MM_C.tijoloE, 0.14, 0.55, 0.42, 0.2 + s * 0.52, 1.1, -0.33);
+    k.t(MM_C.tijoloE, 1, 0.6, 0.12, 0.2, 1.05, -0.48);
+    k.t(MM_C.tijolo, 1.24, 0.2, 0.56, 0.2, 1.46, -0.28), k.t(MM_C.tijolo, 0.94, 0.2, 0.48, 0.2, 1.66, -0.3), k.t(MM_C.tijolo, 0.66, 0.2, 0.44, 0.2, 1.86, -0.31), k.t(MM_C.tijoloE, 0.44, 0.75, 0.4, 0.2, 2.3, -0.32);
+    k.b(MM_C.ferroE, 1.28, 0.05, 0.6, 0.2, 1.35, -0.28), k.b(MM_C.pedraC, 0.54, 0.09, 0.5, 0.2, 2.7, -0.32), k.b(MM_C.preto, 0.32, 0.02, 0.28, 0.2, 2.75, -0.32);
+    // fole de couro à esquerda, com bico e alavanca
+    k.em(-0.86, 0, -0.05);
+    for (const b of [-1, 1]) k.b(MM_C.madE, 0.09, 0.6, 0.09, 0.02, 0.3, b * 0.24);
+    k.b(MM_C.madE, 0.5, 0.07, 0.6, 0.02, 0.6, 0);
+    k.b(MM_C.mad, 0.62, 0.04, 0.5, -0.02, 0.66, 0), k.b(MM_C.mad, 0.62, 0.04, 0.5, -0.03, 0.97, 0, 0, 0, -0.3);
+    for (let i = 0; i < 4; i++) k.b(i % 2 ? MM_C.couroE : MM_C.couro, 0.55 - (i % 2) * 0.05, 0.075, 0.46 - (i % 2) * 0.05, -0.03 - i * 0.01, 0.715 + i * 0.062, 0, 0, 0, -0.075 * i);
+    k.c(MM_C.bronze, 0.07, 0.04, 0.34, 0.4, 0.74, 0, 0, 0, -Math.PI / 2 - 0.05), k.l(MM_C.madC, 0.05, -0.2, 1.05, 0, -0.42, 1.24, 0.3), k.b(MM_C.corda, 0.07, 0.07, 0.07, -0.42, 1.24, 0.3);
+    // ferro no fogo, cadinho, tenazes e balde de carvão
+    k.em(0, 0, 0);
+    k.b(MM_C.ferro, 0.05, 0.035, 0.52, 0.42, 0.87, 0.32, 0.1, 0.35, 0), k.c(MM_C.pedraE, 0.07, 0.1, 0.16, 0.68, 0.92, 0.36), k.c(MM_C.ouro, 0.08, 0.08, 0.01, 0.68, 1.002, 0.36);
+    for (const s of [-1, 1]) k.b(MM_C.ferroE, 0.022, 0.62, 0.022, 0.92, 0.62, 0.2 + s * 0.035, s * 0.06, 0, 0);
+    k.b(MM_C.ferroE, 0.05, 0.05, 0.05, 0.92, 0.82, 0.2), k.b(MM_C.ferroC, 0.09, 0.03, 0.2, 0.9, 0.92, 0.2);
+    k.c(MM_C.ferro, 0.14, 0.18, 0.3, -0.72, 0.15, 0.52), k.c(MM_C.carvao, 0.16, 0.08, 0.1, -0.72, 0.33, 0.52, 0, 0, 0, 6);
+    f.fogo(0.2, 0.76, -0.05, 0.56, 0.1, 0.36), f.sai(0.2, 2.78, -0.32);
+  },
+  bigorna(k) {
+    k.em(-0.12, 0, 0);
+    k.c(MM_C.tora, 0.37, 0.33, 0.52, 0, 0.26, 0, 0, 0, 0, 10), k.c(MM_C.corte, 0.3, 0.3, 0.012, 0, 0.525, 0, 0, 0, 0, 10), k.c(MM_C.ferroE, 0.358, 0.354, 0.06, 0, 0.4, 0, 0, 0, 0, 10), k.c(MM_C.ferroE, 0.374, 0.37, 0.05, 0, 0.12, 0, 0, 0, 0, 10);
+    for (let i = 0; i < 4; i++) k.b(MM_C.tora, 0.16, 0.14, 0.12, Math.cos(i * 1.57 + 0.6) * 0.36, 0.06, Math.sin(i * 1.57 + 0.6) * 0.36, 0, -i * 1.57 - 0.6, 0.3);
+    // bigorna: pé, cintura, corpo, chifre, talão
+    k.b(MM_C.ferroE, 0.46, 0.08, 0.3, 0, 0.57, 0), k.b(MM_C.ferroE, 0.36, 0.05, 0.24, 0, 0.63, 0), k.b(MM_C.ferroE, 0.24, 0.12, 0.17, 0, 0.71, 0), k.b(MM_C.ferro, 0.38, 0.07, 0.19, 0.01, 0.79, 0);
+    k.b(MM_C.ferro, 0.54, 0.1, 0.21, 0.04, 0.87, 0), k.b(MM_C.ferroC, 0.545, 0.018, 0.212, 0.04, 0.928, 0), k.b(MM_C.ferro, 0.14, 0.05, 0.19, 0.37, 0.895, 0), k.b(MM_C.preto, 0.035, 0.004, 0.035, 0.37, 0.921, 0.03);
+    k.b(MM_C.ferro, 0.08, 0.07, 0.17, -0.27, 0.875, 0), k.c(MM_C.ferroC, 0.078, 0.045, 0.18, -0.39, 0.875, 0, 0, 0, Math.PI / 2), k.c(MM_C.ferroC, 0.045, 0.01, 0.14, -0.55, 0.88, 0, 0, 0, Math.PI / 2 - 0.08);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) k.b(MM_C.ferroC, 0.04, 0.03, 0.04, a * 0.18, 0.62, b * 0.12);
+    // lâmina em trabalho e martelo
+    k.b(MM_C.bronze, 0.46, 0.02, 0.07, 0.1, 0.947, -0.03, 0, 0.35, 0), k.b(MM_C.bronze, 0.07, 0.019, 0.05, 0.34, 0.947, -0.12, 0, 0.35, 0), k.martelo(-0.08, 0.96, 0.05, 1.1, 1.05);
+    // balde de água, suporte de ferramentas, lingotes
+    k.em(0, 0, 0);
+    k.balde(0.62, 0.3);
+    for (const s of [-1, 1]) k.m(MM_C.madE, 0.08, 1.15, 0.08, s * 0.55 + 0.05, 0.575, -0.5);
+    k.m(MM_C.mad, 1.26, 0.09, 0.06, 0.05, 1.08, -0.5), k.m(MM_C.mad, 1.2, 0.07, 0.05, 0.05, 0.45, -0.5);
+    for (const s of [-1, 1]) k.b(MM_C.ferroE, 0.025, 0.6, 0.02, -0.3 + s * 0.035, 0.8, -0.45, 0, 0, s * 0.06);
+    k.b(MM_C.ferroC, 0.05, 0.04, 0.03, -0.3, 0.95, -0.44);
+    k.b(MM_C.madC, 0.04, 0.44, 0.04, -0.06, 0.88, -0.45), k.b(MM_C.ferroE, 0.2, 0.1, 0.09, -0.06, 1.12, -0.45), k.b(MM_C.madC, 0.035, 0.4, 0.035, 0.18, 0.9, -0.45), k.b(MM_C.ferro, 0.13, 0.08, 0.07, 0.18, 1.12, -0.45);
+    k.b(MM_C.ferroC, 0.07, 0.5, 0.018, 0.42, 0.82, -0.45), k.b(MM_C.ferroC, 0.045, 0.06, 0.017, 0.42, 0.55, -0.45, 0, 0, 0.78), k.b(MM_C.ouro, 0.18, 0.035, 0.05, 0.42, 1.08, -0.44), k.b(MM_C.couroE, 0.04, 0.13, 0.04, 0.42, 1.16, -0.44);
+    k.lingotes(MM_C.bronze, -0.62, 0, 0.3, 0.4);
+  },
+  armadura(k) {
+    k.em(-0.35, 0, 0);
+    k.mesa(1.3, 0.78, 0.88, { cor: MM_C.madE, pe: MM_C.couroE });
+    for (const s of [-1, 1]) k.b(MM_C.ferroE, 0.05, 0.095, 0.8, s * 0.62, 0.84, 0);
+    // elmo em conserto, manopla, placas, martelo e rebites
+    k.em(-0.68, 0.88, 0.02);
+    k.b(MM_C.couroE, 0.2, 0.03, 0.2, 0, 0.015, 0), k.b(MM_C.bronze, 0.27, 0.16, 0.29, 0, 0.11, 0), k.b(MM_C.bronze, 0.22, 0.07, 0.24, 0, 0.22, 0), k.b(MM_C.ouro, 0.05, 0.1, 0.32, 0, 0.24, 0), k.b(MM_C.preto, 0.2, 0.035, 0.02, 0, 0.13, 0.145), k.b(MM_C.ouro, 0.035, 0.13, 0.03, 0, 0.09, 0.15);
+    k.em(0, 0, 0);
+    k.b(MM_C.ferroC, 0.3, 0.03, 0.24, -0.28, 0.9, 0.17, 0, 0.3, 0), k.b(MM_C.ferro, 0.26, 0.03, 0.2, -0.24, 0.93, 0.15, 0, 0.1, 0), k.martelo(-0.02, 0.9, 0.17, 0.5, 0.9);
+    k.b(MM_C.couro, 0.34, 0.025, 0.26, -0.22, 0.892, -0.2, 0, -0.1, 0), k.b(MM_C.ferroE, 0.16, 0.05, 0.12, 0.13, 0.905, -0.2), k.b(MM_C.ouro, 0.13, 0.02, 0.09, 0.13, 0.93, -0.2);
+    k.c(MM_C.couro, 0.09, 0.09, 0.7, -0.35, 0.33, -0.05, 0, 0, Math.PI / 2), k.lingotes(MM_C.ferroC, -0.65, 0.24, 0.12, 0.2), k.lingotes(MM_C.ferroC, -0.05, 0.24, 0.12, -0.2);
+    // escudo encostado na frente do pé esquerdo
+    k.em(-0.98, 0, 0.46);
+    k.c(MM_C.verm, 0.27, 0.27, 0.05, 0, 0.3, 0, Math.PI / 2 - 0.22, 0, 0, 12), k.c(MM_C.ferroC, 0.3, 0.3, 0.035, 0, 0.3, -0.008, Math.PI / 2 - 0.22, 0, 0, 12), k.c(MM_C.ouro, 0.08, 0.05, 0.07, 0, 0.31, 0.05, Math.PI / 2 - 0.22), k.b(MM_C.ferroC, 0.05, 0.5, 0.02, 0, 0.305, 0.022, -0.22, 0, 0);
+    // manequim com armadura de ferro
+    k.em(0.72, 0, -0.05);
+    k.b(MM_C.madE, 0.6, 0.07, 0.1, 0, 0.035, 0), k.b(MM_C.madE, 0.1, 0.07, 0.6, 0, 0.036, 0), k.c(MM_C.mad, 0.05, 0.05, 0.85, 0, 0.45, 0);
+    for (const s of [-1, 1]) k.b(MM_C.ferro, 0.19, 0.28, 0.27, s * 0.115, 0.82, 0, 0, 0, s * 0.1), k.b(MM_C.ferroC, 0.2, 0.05, 0.28, s * 0.13, 0.69, 0, 0, 0, s * 0.1);
+    k.b(MM_C.couroE, 0.42, 0.08, 0.27, 0, 0.98, 0), k.b(MM_C.ouro, 0.09, 0.09, 0.03, 0, 0.98, 0.14);
+    k.b(MM_C.ferroC, 0.4, 0.22, 0.28, 0, 1.12, 0), k.b(MM_C.ferroC, 0.48, 0.26, 0.31, 0, 1.34, 0), k.b(MM_C.ferro, 0.05, 0.4, 0.03, 0, 1.27, 0.16), k.b(MM_C.ferro, 0.3, 0.05, 0.24, 0, 1.49, 0);
+    for (const s of [-1, 1]) {
+      k.b(MM_C.ferro, 0.2, 0.13, 0.3, s * 0.31, 1.45, 0, 0, 0, -s * 0.25), k.b(MM_C.ouro, 0.2, 0.03, 0.31, s * 0.335, 1.385, 0, 0, 0, -s * 0.25), k.b(MM_C.ferroC, 0.12, 0.26, 0.15, s * 0.36, 1.24, 0), k.b(MM_C.ferro, 0.14, 0.2, 0.17, s * 0.37, 1.02, 0), k.b(MM_C.couroE, 0.1, 0.12, 0.12, s * 0.37, 0.87, 0.01);
+    }
+    k.b(MM_C.madC, 0.12, 0.1, 0.12, 0, 1.55, 0), k.b(MM_C.ferroC, 0.25, 0.24, 0.27, 0, 1.7, 0), k.b(MM_C.ferro, 0.19, 0.06, 0.21, 0, 1.85, 0), k.b(MM_C.preto, 0.2, 0.035, 0.02, 0, 1.73, 0.135), k.b(MM_C.ferro, 0.04, 0.17, 0.03, 0, 1.68, 0.145), k.b(MM_C.verm, 0.05, 0.13, 0.32, 0, 1.92, -0.03);
+  },
+  forno_alto(k, f) {
+    k.b(MM_C.pedraE, 1.76, 0.2, 1.66, 0, 0.1, -0.1), k.b(MM_C.pedra, 1.62, 0.12, 1.52, 0, 0.26, -0.1);
+    // corpo de tijolo afinando, com cintas de ferro
+    k.t(MM_C.tijolo, 1.46, 0.78, 1.36, 0, 0.7, -0.1), k.t(MM_C.tijoloE, 1.3, 0.5, 1.2, 0, 1.34, -0.1), k.t(MM_C.tijolo, 1.12, 0.46, 1.02, 0, 1.82, -0.1), k.t(MM_C.tijoloE, 0.9, 0.4, 0.82, 0, 2.25, -0.1);
+    k.t(MM_C.tijolo, 0.62, 1.05, 0.58, 0, 2.97, -0.1), k.t(MM_C.tijoloE, 0.76, 0.14, 0.72, 0, 3.52, -0.1), k.b(MM_C.preto, 0.44, 0.02, 0.4, 0, 3.6, -0.1);
+    k.b(MM_C.ferroE, 1.5, 0.07, 1.4, 0, 1.08, -0.1), k.b(MM_C.ferroE, 1.16, 0.06, 1.06, 0, 2.04, -0.1), k.b(MM_C.ferroE, 0.66, 0.06, 0.62, 0, 2.95, -0.1);
+    for (const [y, w] of [[1.08, 0.76], [2.04, 0.59]]) for (const s of [-1, 1]) k.b(MM_C.ferroC, 0.05, 0.05, 0.03, s * w * 0.8, y, w === 0.76 ? 0.605 : 0.435);
+    // boca
+    k.b(MM_C.preto, 0.56, 0.5, 0.1, 0, 0.58, 0.55);
+    for (const s of [-1, 1]) k.b(MM_C.pedraC, 0.15, 0.42, 0.16, s * 0.35, 0.53, 0.6), k.b(MM_C.pedra, 0.15, 0.22, 0.16, s * 0.28, 0.79, 0.6, 0, 0, s * 0.75);
+    k.b(MM_C.pedraC, 0.4, 0.15, 0.18, 0, 0.88, 0.6), k.b(MM_C.carvao, 0.54, 0.05, 0.1, 0, 0.345, 0.62);
+    // bica e molde do metal
+    k.b(MM_C.pedraE, 0.3, 0.1, 0.44, 0, 0.27, 0.83), k.b(MM_C.preto, 0.16, 0.01, 0.44, 0, 0.323, 0.83), k.b(MM_C.pedra, 0.56, 0.12, 0.32, 0, 0.06, 1.1), k.b(MM_C.preto, 0.42, 0.01, 0.2, 0, 0.122, 1.1);
+    // canos de ar com fole de caixa à direita
+    k.c(MM_C.bronze, 0.07, 0.07, 0.5, 0.86, 0.62, -0.1, 0, 0, Math.PI / 2), k.c(MM_C.bronze, 0.1, 0.1, 0.06, 0.76, 0.62, -0.1, 0, 0, Math.PI / 2);
+    k.b(MM_C.madE, 0.42, 0.24, 0.62, 1.16, 0.12, -0.1), k.b(MM_C.mad, 0.44, 0.05, 0.66, 1.16, 0.27, -0.1);
+    for (let i = 0; i < 4; i++) k.b(i % 2 ? MM_C.couroE : MM_C.couro, 0.38 - (i % 2) * 0.05, 0.1, 0.56 - (i % 2) * 0.05, 1.16, 0.345 + i * 0.1, -0.1);
+    k.b(MM_C.mad, 0.44, 0.06, 0.66, 1.16, 0.77, -0.1), k.b(MM_C.ferroE, 0.05, 0.24, 0.05, 1.16, 0.9, -0.1), k.b(MM_C.madC, 0.06, 0.06, 0.6, 1.16, 1.02, 0, 0.12, 0, 0);
+    // escada para carregar, carvão e lingotes
+    for (const s of [-1, 1]) k.l(MM_C.madE, 0.06, -1.12, 0, -0.1 + s * 0.2, -0.6, 2.05, -0.1 + s * 0.2);
+    for (let i = 0; i < 6; i++) k.b(MM_C.madC, 0.05, 0.04, 0.42, -1.12 + (0.25 + i * 0.32) * 0.2537, 0.25 + i * 0.32, -0.1);
+    k.c(MM_C.carvao, 0.3, 0.1, 0.2, -0.88, 0.1, 0.72, 0, 0, 0, 7);
+    for (let i = 0; i < 4; i++) k.b(i % 2 ? MM_C.carvao : MM_C.ferroE, 0.11, 0.1, 0.1, -0.88 + Math.cos(i * 1.7) * 0.22, 0.08, 0.72 + Math.sin(i * 1.7) * 0.22, i, i, 0);
+    k.lingotes(MM_C.aco, 0.78, 0, 0.92, 0.5), k.lingotes(MM_C.tita, 1.14, 0, 0.72, 0.2);
+    f.fogo(0, 0.37, 0.6, 0.46, 0.14, 0.12), f.sai(0, 3.64, -0.1), f.metal = [[0.13, 0.02, 0.46, 0, 0.33, 0.83], [0.13, 0.19, 0.02, 0, 0.23, 1.06], [0.4, 0.02, 0.18, 0, 0.13, 1.1]];
+  },
+  armas_fogo(k) {
+    k.mesa(1.9, 0.82, 0.92, { cor: MM_C.couro, pe: MM_C.couroE, e: 0.1 });
+    for (const a of [-1, 1]) k.b(MM_C.ferroE, 0.05, 0.115, 0.84, a * 0.93, 0.87, 0), k.b(MM_C.ferroE, 0.15, 0.06, 0.15, a * 0.83, 0.03, 0.31), k.b(MM_C.ferroE, 0.15, 0.06, 0.15, a * 0.83, 0.03, -0.31);
+    // painel com a espingarda no suporte
+    for (let i = 0; i < 4; i++) k.m(i % 2 ? MM_C.madE : MM_C.mad, 1.8, 0.2, 0.045, 0, 1.06 + i * 0.205, -0.38);
+    for (const s of [-1, 1]) k.b(MM_C.ferroE, 0.07, 0.88, 0.07, s * 0.92, 1.36, -0.38);
+    k.b(MM_C.ferroE, 1.92, 0.05, 0.12, 0, 1.79, -0.37);
+    k.em(0, 1.56, -0.27);
+    k.m(MM_C.couroC, 0.34, 0.13, 0.05, -0.55, -0.05, 0, 0, 0, 0.16), k.b(MM_C.preto, 0.03, 0.15, 0.055, -0.725, -0.078, 0, 0, 0, 0.16), k.m(MM_C.couroC, 0.17, 0.065, 0.05, -0.33, -0.01, 0, 0, 0, 0.3);
+    k.b(MM_C.ferroC, 0.24, 0.095, 0.055, -0.17, 0.03, 0), k.b(MM_C.ferroE, 0.11, 0.015, 0.02, -0.22, -0.07, 0), k.b(MM_C.ferroE, 0.015, 0.05, 0.02, -0.2, -0.04, 0), k.b(MM_C.ferroE, 0.05, 0.04, 0.02, -0.28, 0.09, 0, 0, 0, 0.6);
+    for (const s of [-1, 1]) k.c(MM_C.ferro, 0.022, 0.022, 0.8, 0.34, 0.045, s * 0.02, 0, 0, Math.PI / 2, 6);
+    k.m(MM_C.couroC, 0.32, 0.05, 0.06, 0.14, 0.005, 0), k.b(MM_C.ouro, 0.02, 0.025, 0.02, 0.73, 0.075, 0);
+    for (const x of [-0.4, 0.42]) k.b(MM_C.ferro, 0.04, 0.05, 0.14, x, -0.06, -0.02), k.b(MM_C.ferro, 0.04, 0.1, 0.03, x, -0.03, 0.055);
+    // cano solto, molas e chaves no painel de baixo
+    k.em(0, 0, 0);
+    k.c(MM_C.ferroC, 0.022, 0.022, 0.6, -0.45, 1.27, -0.33, 0, 0, Math.PI / 2, 6), k.b(MM_C.ferroC, 0.03, 0.2, 0.02, 0.15, 1.25, -0.34), k.b(MM_C.ferroC, 0.07, 0.05, 0.02, 0.15, 1.36, -0.34), k.b(MM_C.madC, 0.04, 0.12, 0.04, 0.3, 1.3, -0.33), k.b(MM_C.ferroC, 0.02, 0.14, 0.02, 0.3, 1.18, -0.33), k.b(MM_C.madC, 0.04, 0.12, 0.04, 0.42, 1.3, -0.33), k.b(MM_C.ferroC, 0.02, 0.1, 0.02, 0.42, 1.2, -0.33);
+    // cartuchos em pé numa tábua furada e caixa cheia
+    k.b(MM_C.madC, 0.46, 0.05, 0.18, -0.5, 0.945, 0.14);
+    for (let i = 0; i < 8; i++) k.c(i === 6 ? MM_C.roxo : MM_C.verm, 0.022, 0.022, 0.08, -0.66 + (i % 4) * 0.105, 1.01, 0.1 + (i >> 2) * 0.08, 0, 0, 0, 6);
+    for (const [x, z] of [[-0.66, 0.1], [-0.555, 0.18], [-0.345, 0.1]]) k.c(MM_C.ouro, 0.024, 0.024, 0.03, x, 0.985, z, 0, 0, 0, 6);
+    k.b(MM_C.verdeE, 0.3, 0.13, 0.2, 0.72, 0.985, -0.18, 0, -0.1, 0), k.b(MM_C.amar, 0.31, 0.04, 0.205, 0.72, 1, -0.18, 0, -0.1, 0), k.b(MM_C.verm, 0.26, 0.02, 0.16, 0.72, 1.052, -0.18, 0, -0.1, 0);
+    k.morsa(0.45, 0.92, 0.25, MM_C.ferroE), k.c(MM_C.ferroC, 0.025, 0.025, 0.62, 0.45, 1.13, 0.285, 0, 0, Math.PI / 2, 6);
+    k.m(MM_C.couroC, 0.32, 0.05, 0.12, -0.08, 0.945, 0.08, 0, 0.4, 0), k.cuia(-0.15, 0.92, -0.2, MM_C.carvao, 1);
+    // barril de pólvora ao lado e lingotes embaixo
+    k.em(-0.42, 0.25, 0);
+    k.c(MM_C.mad, 0.15, 0.19, 0.2, 0, 0.1, 0, 0, 0, 0, 10), k.c(MM_C.mad, 0.19, 0.15, 0.2, 0, 0.3, 0, 0, 0, 0, 10), k.c(MM_C.ferroE, 0.172, 0.18, 0.035, 0, 0.09, 0, 0, 0, 0, 10), k.c(MM_C.ferroE, 0.18, 0.172, 0.035, 0, 0.31, 0, 0, 0, 0, 10), k.b(MM_C.verm, 0.14, 0.14, 0.02, 0, 0.2, 0.185, 0, 0, 0.785);
+    k.em(0, 0, 0);
+    k.lingotes(MM_C.aco, 0.15, 0.243, 0.05, 0.1), k.lingotes(MM_C.aco, 0.5, 0.243, 0.05, -0.1);
+  },
+  oficina(k) {
+    // mesa de aço com pés em cavalete
+    k.b(MM_C.aco, 2.1, 0.07, 0.9, 0, 0.89, 0), k.b(MM_C.ferroE, 2.0, 0.1, 0.8, 0, 0.81, 0), k.b(MM_C.ouro, 2.11, 0.025, 0.02, 0, 0.89, 0.452);
+    for (const a of [-1, 1]) {
+      for (const b of [-1, 1]) k.l(MM_C.ferroE, 0.08, a * 0.92, 0, b * 0.38, a * 0.82, 0.78, b * 0.32);
+      k.b(MM_C.ferro, 0.06, 0.06, 0.66, a * 0.88, 0.3, 0);
+    }
+    k.b(MM_C.ferro, 1.76, 0.04, 0.6, 0, 0.32, 0);
+    // painel com engrenagens grandes
+    k.b(MM_C.ferroE, 2.0, 0.95, 0.05, 0, 1.42, -0.42), k.b(MM_C.ferro, 2.06, 0.06, 0.09, 0, 1.92, -0.42);
+    for (const s of [-1, 1]) k.b(MM_C.ferro, 0.07, 1.05, 0.09, s * 1, 1.42, -0.42);
+    k.roda(MM_C.bronze, 0.27, -0.6, 1.52, -0.35, 9, 0), k.roda(MM_C.tita, 0.17, -0.12, 1.61, -0.35, 7, 0.3), k.roda(MM_C.ouro, 0.11, -0.2, 1.25, -0.35, 6, 0.2);
+    // desenho técnico preso no painel e canos
+    k.b(MM_C.papel, 0.56, 0.42, 0.012, 0.42, 1.6, -0.385), k.b(MM_C.cru, 0.36, 0.014, 0.004, 0.42, 1.62, -0.377), k.b(MM_C.cru, 0.014, 0.12, 0.004, 0.32, 1.57, -0.377), k.b(MM_C.cru, 0.09, 0.05, 0.004, 0.54, 1.58, -0.377);
+    k.c(MM_C.bronze, 0.03, 0.03, 0.95, 0.86, 1.42, -0.35, 0, 0, 0, 6), k.c(MM_C.bronze, 0.03, 0.03, 0.5, 0.63, 1.2, -0.35, 0, 0, Math.PI / 2, 6), k.c(MM_C.cru, 0.09, 0.09, 0.04, 0.86, 1.72, -0.31, Math.PI / 2, 0, 0, 10), k.b(MM_C.verm, 0.015, 0.07, 0.01, 0.875, 1.735, -0.286, 0, 0, -0.6);
+    // furadeira de coluna à direita
+    k.em(0.72, 0.925, -0.02);
+    k.b(MM_C.ferroE, 0.3, 0.05, 0.34, 0, 0.025, 0.02), k.c(MM_C.ferroC, 0.035, 0.035, 0.6, 0, 0.33, -0.09), k.b(MM_C.azul, 0.17, 0.2, 0.36, 0, 0.6, 0.02), k.b(MM_C.azul, 0.12, 0.06, 0.26, 0, 0.73, 0), k.c(MM_C.ferroC, 0.04, 0.025, 0.14, 0, 0.45, 0.11), k.c(MM_C.ferroC, 0.01, 0.01, 0.14, 0, 0.32, 0.11, 0, 0, 0, 6), k.b(MM_C.tita, 0.2, 0.03, 0.14, 0, 0.065, 0.11);
+    k.b(MM_C.ferroC, 0.02, 0.26, 0.02, 0.1, 0.56, 0.08, 0.6, 0, 0);
+    // peças de titânio, torno pequeno, capacete do traje
+    k.em(0, 0.925, 0);
+    k.lingotes(MM_C.tita, 0.36, 0, 0.18, 0.4), k.lingotes(MM_C.ouro, 0.08, 0, -0.16, 0.1);
+    k.b(MM_C.ferroE, 0.62, 0.06, 0.18, -0.36, 0.03, 0.2), k.b(MM_C.azul, 0.16, 0.2, 0.2, -0.6, 0.15, 0.2), k.b(MM_C.ferro, 0.08, 0.15, 0.14, -0.1, 0.13, 0.2), k.c(MM_C.tita, 0.05, 0.035, 0.34, -0.33, 0.16, 0.2, 0, 0, Math.PI / 2), k.b(MM_C.ferroC, 0.06, 0.08, 0.1, -0.33, 0.09, 0.28);
+    k.b(MM_C.verm, 0.28, 0.24, 0.28, -0.72, 0.13, -0.18), k.b(MM_C.verm, 0.22, 0.05, 0.22, -0.72, 0.27, -0.18), k.b(MM_C.vidro, 0.22, 0.11, 0.02, -0.72, 0.15, -0.035);
+    // embaixo: caixa de peças, bobina, chapa de titânio
+    k.em(0, 0.34, 0);
+    k.b(MM_C.verm, 0.46, 0.22, 0.3, -0.5, 0.11, 0.05), k.b(MM_C.ferroC, 0.18, 0.03, 0.03, -0.5, 0.25, 0.05), k.b(MM_C.ouro, 0.06, 0.06, 0.02, -0.5, 0.15, 0.205), k.c(MM_C.bronze, 0.13, 0.13, 0.2, 0.05, 0.13, 0.05, 0, 0, Math.PI / 2, 10), k.c(MM_C.ferroE, 0.15, 0.15, 0.025, -0.06, 0.15, 0.05, 0, 0, Math.PI / 2, 10), k.c(MM_C.ferroE, 0.15, 0.15, 0.025, 0.16, 0.15, 0.05, 0, 0, Math.PI / 2, 10);
+    for (let i = 0; i < 3; i++) k.b(MM_C.tita, 0.42, 0.03, 0.4, 0.55, 0.02 + i * 0.035, 0, 0, i * 0.08, 0);
+  },
+  bau(k, f, tampa) {
+    // tudo em cor lisa: assim corpo e tampa dão só 2 desenhos
+    for (let i = 0; i < 3; i++) k.b(i % 2 ? MM_C.madC : MM_C.mad, 0.92, 0.128, 0.54, 0, 0.13 + i * 0.134, 0);
+    k.b(MM_C.preto, 0.84, 0.01, 0.46, 0, 0.462, 0);
+    for (const a of [-1, 1]) for (const b of [-1, 1]) k.b(MM_C.madE, 0.1, 0.43, 0.1, a * 0.44, 0.245, b * 0.25), k.b(MM_C.ferroE, 0.12, 0.07, 0.12, a * 0.44, 0.035, b * 0.25);
+    for (const s of [-0.24, 0.24]) k.b(MM_C.ferro, 0.06, 0.4, 0.57, s, 0.26, 0);
+    for (const s of [-1, 1]) k.b(MM_C.ferroE, 0.03, 0.05, 0.2, s * 0.5, 0.32, 0), k.b(MM_C.corda, 0.04, 0.1, 0.035, s * 0.505, 0.27, 0.09), k.b(MM_C.corda, 0.04, 0.1, 0.035, s * 0.505, 0.27, -0.09), k.b(MM_C.corda, 0.04, 0.035, 0.2, s * 0.51, 0.22, 0);
+    k.b(MM_C.ouro, 0.13, 0.13, 0.03, 0, 0.38, 0.285), k.b(MM_C.preto, 0.025, 0.05, 0.01, 0, 0.37, 0.302);
+    const t = new MMMonta(tampa, k.seco, 9);
+    tampa.position.set(0, 0.465, -0.27);
+    t.b(MM_C.mad, 0.98, 0.09, 0.6, 0, 0.045, 0.27), t.b(MM_C.madC, 0.96, 0.07, 0.48, 0, 0.125, 0.27), t.b(MM_C.mad, 0.94, 0.05, 0.3, 0, 0.185, 0.27);
+    for (const s of [-0.24, 0.24]) t.b(MM_C.ferro, 0.065, 0.095, 0.62, s, 0.046, 0.27), t.b(MM_C.ferro, 0.065, 0.075, 0.5, s, 0.127, 0.27), t.b(MM_C.ferro, 0.065, 0.055, 0.32, s, 0.188, 0.27);
+    for (const s of [-1, 1]) t.b(MM_C.madE, 0.05, 0.1, 0.62, s * 0.475, 0.046, 0.27);
+    t.b(MM_C.ouro, 0.09, 0.12, 0.03, 0, 0.02, 0.58);
+    k.n += t.n;
+  }
+};
+const MM_PRONTO = /* @__PURE__ */ new Map();
+/** Modelo pronto para pôr no mundo. Id desconhecido vira bancada. */
+function MMmodelo(id) {
+  if (!MM_FAZ[id]) id = "bancada";
+  const seco = !!currentQuality().dry, ch = id + seco;
+  let p = MM_PRONTO.get(ch);
+  if (!p) {
+    const g = new Group(), info = { fogo: null, sai: null }, tampa = new Group();
+    g.name = "mesa_" + id;
+    const k = new MMMonta(g, seco, 7 + MM_IDS.indexOf(id) * 13);
+    let fg = null;
+    const f = {
+      metal: [],
+      fogo: (x, y, z, w, h, d) => fg = { x, y, z, w, h, d },
+      sai: (x, y, z) => info.sai = { x, y, z }
+    };
+    MM_FAZ[id](k, f, tampa);
+    if (id === "bau") tampa.name = "tampa", g.add(tampa);
+    bake(g);
+    if (fg) {
+      const cg = new Group(), c = new MMMonta(cg, true, 5), { w, h, d } = fg;
+      c.sombra = false;
+      c.b(16737826, w, h * 0.5, d, 0, h * 0.25, 0);
+      for (let i = 0; i < 6; i++) c.b([16752168, 16765286, 16733207][i % 3], w * 0.24, h * 0.7, d * 0.34, (i % 3 - 1) * w * 0.32, h * 0.5, (i < 3 ? -1 : 1) * d * 0.22, 0, i, 0);
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * w * 0.24, a = h * (i % 2 ? 1.9 : 1.3);
+        c.b(16745767, w * 0.17, a, d * 0.26, x, h * 0.6 + a / 2, 0, 0, i, 0), c.b(16769402, w * 0.09, a * 0.7, d * 0.28, x, h * 0.55 + a * 0.35, d * 0.02, 0, i, 0);
+      }
+      for (const [sx, sy, sz, x, y, z] of f.metal) c.b(16750899, sx, sy, sz, x - fg.x, y - fg.y, z - fg.z);
+      bake(cg);
+      const m = cg.children[0];
+      m.name = "chama";
+      m.material = MM_FOGO;
+      m.castShadow = m.receiveShadow = false;
+      m.position.set(fg.x, fg.y, fg.z);
+      cg.remove(m);
+      g.add(m);
+      info.fogo = { x: fg.x, y: fg.y + h, z: fg.z };
+    }
+    const bb = new Box3().setFromObject(g), hx = Math.max(-bb.min.x, bb.max.x), hz = Math.max(-bb.min.z, bb.max.z);
+    p = { g, altura: +bb.max.y.toFixed(2), raio: +((hx + hz) / 2).toFixed(2), meia: { x: +hx.toFixed(2), z: +hz.toFixed(2) }, info, pecas: k.n };
+    MM_PRONTO.set(ch, p);
+  }
+  const r = { grupo: p.g.clone(), raio: p.raio, altura: p.altura, meia: { ...p.meia } };
+  if (p.info.fogo) r.fogo = { ...p.info.fogo };
+  if (p.info.sai) r.fumaca = { ...p.info.sai };
+  return r;
+}
+/* ---------- rochas de minério ---------- */
+/* [pedra, pedra escura, veio, veio claro, jeito] */
+const MM_ROCHA = {
+  ferro: [8017989, 6176819, 13132842, 15112264, "veio"],
+  cobre: [8553090, 6447714, 14248762, 4892816, "veio"],
+  estanho: [7169395, 5524572, 13226454, 15660788, "veio"],
+  carvao: [8026746, 6381921, 1579036, 3289654, "veio"],
+  ouro: [9078382, 6972498, 15778343, 16771450, "veio"],
+  titanio: [4933202, 3551550, 10467523, 14215423, "veio"],
+  enxofre: [8221284, 6248518, 15128906, 16774253, "crosta"],
+  salitre: [8551278, 6709329, 15395034, 16777215, "crosta"],
+  obsidiana: [4010834, 3286337, 5982070, 11573468, "lasca"],
+  cristal: [5261413, 3813697, 9072880, 13285631, "cristal"]
+};
+/** Só o cristal (cor clara e azulada) brilha no escuro; a pedra em volta não. */
+function MMbrilho() {
+  const m = new MeshLambertMaterial({ vertexColors: true, emissive: 16777215 });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= vColor.rgb * 0.75 * step(0.35, vColor.b);");
+  };
+  m.customProgramCacheKey = () => "mm_cristal";
+  return m;
+}
+const MM_ROCHAS = /* @__PURE__ */ new Map();
+/** Rocha de ~1,5 m de largura e ~1,1 m de altura. Varie com escala e giro em cada instância. */
+function MMrocha(tipo) {
+  if (!MM_ROCHA[tipo]) tipo = "ferro";
+  let q = MM_ROCHAS.get(tipo);
+  if (q) return q;
+  const [p1, p2, v1, v2, jeito] = MM_ROCHA[tipo], g = new Group(), k = new MMMonta(g, true, 31 + Object.keys(MM_ROCHA).indexOf(tipo) * 17), r = k.r, R = (a) => (r() - 0.5) * a;
+  if (jeito === "lasca") {
+    k.c(p1, 0.72, 0.5, 0.3, 0, 0.13, 0, 0, r(), 0, 7);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * 6.283 + R(0.4), d = i ? 0.34 + r() * 0.16 : 0, h = i ? 0.45 + r() * 0.4 : 1.15;
+      k.c(i % 3 === 1 ? v1 : p2, 0.17, 0.03, h, Math.cos(a) * d, 0.12 + h / 2, Math.sin(a) * d, Math.sin(a) * 0.4 * (d ? 1 : 0), 0, -Math.cos(a) * 0.4 * (d ? 1 : 0), 4);
+    }
+    for (let i = 0; i < 4; i++) k.b(v2, 0.03, 0.3, 0.05, Math.cos(i * 1.6) * 0.1, 0.5 + i * 0.1, Math.sin(i * 1.6) * 0.1, 0.1, i, 0.12);
+  } else {
+    // blocos grandes, como as pedras do jogo, meio tortos
+    const alto = jeito === "crosta" ? 0.75 : 1;
+    k.b(p1, 1.0, 0.72 * alto, 0.9, R(0.1), 0.34 * alto, R(0.1), 0.04, R(0.5), 0.05), k.b(p2, 0.62, 0.5 * alto, 0.6, 0.48, 0.23 * alto, 0.2, 0, 0.5 + R(0.5), -0.08), k.b(p2, 0.56, 0.42 * alto, 0.62, -0.5, 0.2 * alto, -0.14, 0.05, -0.3 + R(0.5), 0.1);
+    k.b(p1, 0.64, 0.5 * alto, 0.58, -0.08, 0.8 * alto, -0.04, 0.08, 0.6 + R(0.5), -0.08), k.b(p2, 0.44, 0.34, 0.42, -0.24, 0.15, 0.52, 0, R(1), 0.1), k.b(p1, 0.4, 0.3, 0.42, 0.24, 0.13, -0.54, 0, R(1), 0);
+    if (jeito === "cristal") for (let i = 0; i < 7; i++) {
+      const a = i / 7 * 6.283 + 0.3, d = i ? 0.36 : 0, h = i ? 0.4 + r() * 0.3 : 0.8, y = i ? 0.5 : 0.85, t = d ? 0.5 : 0.05, rx = Math.sin(a) * t, rz = -Math.cos(a) * t;
+      k.c(i % 2 ? v1 : v2, 0.085, 0.1, h, Math.cos(a) * d, y + h / 2, Math.sin(a) * d, rx, 0, rz, 5);
+    }
+    else {
+      // pepitas saindo da pedra: raio maior embaixo, para o veio aparecer de todo lado
+      const n = 13;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4 + R(0.3), y = jeito === "crosta" ? 0.12 + i / n * 0.75 : 0.14 + i / n * 0.9, d = y > 0.64 * alto ? 0.33 : 0.52, s = jeito === "crosta" ? 0.24 : 0.17;
+        const caixa = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+        k.b(i % 3 === 2 ? v2 : v1, s + r() * 0.12, jeito === "crosta" ? 0.1 + r() * 0.06 : 0.12 + r() * 0.1, s + r() * 0.1, Math.cos(a) * d / caixa * 0.94, y, Math.sin(a) * d / caixa * 0.9, R(0.6), -a, R(0.9));
+      }
+    }
+  }
+  bake(g);
+  const geo = g.children[0].geometry;
+  geo.computeBoundingBox();
+  // as rochas são grandes e lisas: a uv não serve para nada
+  geo.deleteAttribute("uv");
+  q = { geo, mat: jeito === "cristal" ? MMbrilho() : flatMat(), raio: 0.75, altura: +geo.boundingBox.max.y.toFixed(2) };
+  MM_ROCHAS.set(tipo, q);
+  return q;
+}
+/* ==== fim [mesas_modelos] ==== */
+
+/* ==== [mesas] ==== */
+/* Mesas de trabalho: construir, fabricar com fila, combustível, baú, armadura no corpo e armas novas.
+ * Para outros ramos:
+ *   MS_REC.selaria.push({ out, q, c: {item: n}, t }) antes do init põe receita numa mesa;
+ *   g.ms.lista = mesas no mundo; evento bau_perto devolve os inventários dos baús;
+ *   evento sono (a, quanto, tipo, g): tipo = id da munição (dardo_sono, flecha_sono, cartucho_sono);
+ *   evento dano_jogador: a armadura responde por último (prio 100). Quem só quer mudar o valor altera o.d e não devolve nada. */
+const MS_SVG = {
+  bancada: '<rect x="3" y="11" width="26" height="5" rx="1" fill="#a0703c"/><path d="M6 16v12M26 16v12M6 23h20" stroke="#6b4a2c" stroke-width="3"/><path d="M9 11l5-6 3 3-4 3z" fill="#bdbab2"/>',
+  pilao: '<path d="M7 13h18l-3 15H10z" fill="#9a978f"/><ellipse cx="16" cy="13" rx="9" ry="3" fill="#6b6860"/><path d="M17 13L23 2" stroke="#8a5a32" stroke-width="4" stroke-linecap="round"/>',
+  forno_argila: '<path d="M4 28V17c0-8 5-12 12-12s12 4 12 12v11z" fill="#c46a3c"/><path d="M11 28v-6c0-4 2-6 5-6s5 2 5 6v6z" fill="#2a1a12"/><path d="M13 28c0-4 3-4 3-8 2 3 3 5 3 8z" fill="#ffb03a"/>',
+  selaria: '<path d="M5 14c2-6 6-7 11-7s9 1 11 7l-3 5H8z" fill="#8a5a34"/><path d="M9 19l-3 10M23 19l3 10" stroke="#6b4a2c" stroke-width="3"/><path d="M16 19v7" stroke="#d8c07a" stroke-width="2"/>',
+  flecheiro: '<path d="M8 3c13 7 13 19 0 26" stroke="#a0703c" stroke-width="3" fill="none"/><path d="M8 3v26" stroke="#efe8d8"/><path d="M4 16h23" stroke="#c9b08a" stroke-width="2"/><path d="M29 16l-5-3v6z" fill="#bdbab2"/>',
+  forja: '<path d="M4 28V14h24v14z" fill="#8a4a34"/><path d="M8 14l3-9h10l3 9z" fill="#6b6860"/><rect x="9" y="19" width="14" height="6" fill="#ff8a2a"/><rect x="12" y="21" width="8" height="4" fill="#ffd36a"/>',
+  bigorna: '<path d="M3 10h26v4c-5 0-8 2-8 5v3h3v4H8v-4h3v-3c0-3-3-5-8-5z" fill="#7d848c"/><path d="M3 10h26v2H3z" fill="#b7bcc2"/>',
+  armadura: '<path d="M8 5l5 2h6l5-2 4 7-4 3v12H8V15l-4-3z" fill="#b7bcc2"/><path d="M16 9v18M8 19h16" stroke="#7d848c" stroke-width="1.6"/>',
+  forno_alto: '<path d="M8 29V9l3-6h10l3 6v20z" fill="#7a4a3a"/><path d="M8 13h16M8 19h16" stroke="#4a2c22" stroke-width="1.5"/><rect x="12" y="21" width="8" height="8" fill="#ffd36a"/>',
+  armas_fogo: '<path d="M3 11h22v4H14l-2 4H8l1-4H3z" fill="#5a5f66"/><path d="M3 21h26v3H3z" fill="#a0703c"/><path d="M6 24v5M26 24v5" stroke="#6b4a2c" stroke-width="3"/>',
+  oficina: '<circle cx="16" cy="16" r="8" fill="none" stroke="#a9b8cf" stroke-width="5"/><path d="M16 3v5M16 24v5M3 16h5M24 16h5M7 7l3 3M22 22l3 3M25 7l-3 3M10 22l-3 3" stroke="#a9b8cf" stroke-width="3"/>',
+  bau: '<rect x="4" y="13" width="24" height="14" fill="#8a5a32"/><path d="M4 13c0-5 3-7 6-7h12c3 0 6 2 6 7z" fill="#a0703c"/><rect x="14" y="12" width="4" height="6" fill="#d8c07a"/><path d="M8 7v20M24 7v20" stroke="#5a3a20" stroke-width="2"/>'
+};
+/* n nome, d para que serve, c custo, req mesa que precisa já existir, fogo usa combustível, cx caixa reserva [x,y,z] */
+const MS_MESAS = {
+  bancada: { n: "Bancada", d: "Escudo, vara, baú, iscas e conserto das ferramentas de pedra.", c: { madeira: 10, pedra: 5, fibra: 5 }, cx: [1.8, 0.95, 0.8] },
+  pilao: { n: "Pilão do pajé", d: "Remédio, sonífero e pólvora.", c: { pedra: 8, madeira: 4 }, req: "bancada", cx: [0.8, 0.9, 0.8] },
+  forno_argila: { n: "Forno de argila", d: "Tijolo, pote e carvão. Usa fogo.", c: { barro: 20, pedra: 10 }, req: "bancada", fogo: true, cx: [1.6, 1.5, 1.6] },
+  selaria: { n: "Selaria", d: "Selas e roupa de couro.", c: { madeira: 15, couro: 6, corda: 4 }, req: "bancada", cx: [1.8, 1, 0.9] },
+  flecheiro: { n: "Mesa do flecheiro", d: "Arco, zarabatana, besta, dardos e flechas.", c: { madeira: 15, corda: 6, osso: 5 }, req: "bancada", cx: [1.8, 1, 0.9] },
+  forja: { n: "Forja", d: "Derrete cobre, estanho, ferro e ouro. Usa fogo.", c: { tijolo: 30, pedra: 10 }, req: "forno_argila", fogo: true, cx: [1.8, 1.7, 1.4] },
+  bigorna: { n: "Bigorna", d: "Ferramentas e lâminas de metal.", c: { lingote_bronze: 12, madeira: 10 }, req: "forja", cx: [1, 0.9, 0.6] },
+  armadura: { n: "Mesa de armadura", d: "Armadura de bronze, ferro e aço.", c: { lingote_ferro: 10, couro: 8 }, req: "forja", cx: [1.8, 1.8, 0.9] },
+  forno_alto: { n: "Forno alto", d: "Faz aço e derrete titânio. Usa fogo.", c: { tijolo: 60, lingote_ferro: 15 }, req: "forja", fogo: true, cx: [2, 3.2, 2] },
+  armas_fogo: { n: "Mesa de armas de fogo", d: "Espingarda, cartuchos e reparo.", c: { lingote_aco: 12, madeira: 20 }, req: "forno_alto", cx: [2, 1, 0.9] },
+  oficina: { n: "Oficina avançada", d: "Rifle, traje contra calor e picareta de titânio.", c: { lingote_aco: 20, lingote_ouro: 10 }, req: "forno_alto", cx: [2.2, 1.6, 1.1] },
+  bau: { n: "Baú", d: "Guarda 24 pilhas. As mesas a até 10 m usam o que está dentro. O baú se faz na bancada.", c: { bau: 1 }, cx: [1, 0.7, 0.6] }
+};
+const MS_ORDEM = Object.keys(MS_MESAS);
+/* out item, q quantidade que sai, c custo, t segundos */
+const MS_REC = {
+  bancada: [
+    { out: "escudo", q: 1, c: { madeira: 6, corda: 1, fibra: 2 }, t: 5 },
+    { out: "vara", q: 1, c: { madeira: 3, fibra: 2, corda: 1 }, t: 4 },
+    { out: "bau", q: 1, c: { madeira: 12, corda: 2 }, t: 5 },
+    { out: "isca_carne", q: 4, c: { carne_crua: 1 }, t: 1.5 },
+    { out: "isca_fruta", q: 3, c: { frutas: 1 }, t: 1.5 }
+  ],
+  pilao: [
+    { out: "emplastro", q: 1, c: { fibra: 3, frutas: 2 }, t: 3 },
+    { out: "fumaca_sono", q: 1, c: { pote: 1, cipo_sono: 3 }, t: 4 },
+    { out: "isca_sono", q: 2, c: { isca_fruta: 2, cipo_sono: 1 }, t: 3 },
+    { out: "polvora", q: 4, c: { enxofre: 1, salitre: 1, carvao: 1 }, t: 4 }
+  ],
+  forno_argila: [
+    { out: "tijolo", q: 1, c: { barro: 1 }, t: 2 },
+    { out: "pote", q: 1, c: { barro: 2 }, t: 4 },
+    { out: "carvao", q: 1, c: { madeira: 2 }, t: 3 }
+  ],
+  selaria: [
+    { out: "sela", q: 1, c: { couro: 3, corda: 2 }, t: 6 },
+    { out: "sela_leve", q: 1, c: { couro: 2, corda: 1 }, t: 5 },
+    { out: "sela_carga", q: 1, c: { couro: 6, corda: 4, madeira: 4 }, t: 8 },
+    { out: "arreio_agua", q: 1, c: { couro: 4, borracha: 3 }, t: 7 },
+    { out: "sela_reforcada", q: 1, c: { couro: 8, lingote_ferro: 4 }, t: 9 },
+    { out: "roupa_couro", q: 1, c: { couro: 10, corda: 4 }, t: 9 }
+  ],
+  flecheiro: [
+    { out: "zarabatana", q: 1, c: { madeira: 4, fibra: 2 }, t: 4 },
+    { out: "arco", q: 1, c: { madeira: 4, corda: 2 }, t: 5 },
+    { out: "flecha", q: 5, c: { madeira: 1, pedra: 1, fibra: 1 }, t: 2 },
+    { out: "dardo", q: 6, c: { madeira: 1, fibra: 2 }, t: 2 },
+    { out: "dardo", q: 10, c: { veneno: 1, madeira: 1, fibra: 2 }, t: 2.5, x: "com veneno" },
+    { out: "dardo_sono", q: 6, c: { madeira: 1, fibra: 2, cipo_sono: 1 }, t: 2.5 },
+    { out: "flecha_sono", q: 1, c: { flecha: 1, cipo_sono: 1 }, t: 1 },
+    { out: "besta", q: 1, c: { madeira: 8, corda: 2, lingote_ferro: 4 }, t: 9 }
+  ],
+  forja: [
+    { out: "lingote_bronze", q: 4, c: { minerio_cobre: 3, minerio_estanho: 1 }, t: 6 },
+    { out: "lingote_ferro", q: 1, c: { minerio_ferro: 2, carvao: 1 }, t: 4 },
+    { out: "lingote_ouro", q: 1, c: { minerio_ouro: 2, carvao: 1 }, t: 5 }
+  ],
+  bigorna: [
+    { out: "picareta_bronze", q: 1, c: { lingote_bronze: 3, madeira: 2 }, t: 6 },
+    { out: "picareta_ferro", q: 1, c: { lingote_ferro: 3, madeira: 2 }, t: 7 },
+    { out: "picareta_aco", q: 1, c: { lingote_aco: 3, madeira: 2 }, t: 8 },
+    { out: "machado_ferro", q: 1, c: { lingote_ferro: 3, madeira: 2 }, t: 7 },
+    { out: "espada_bronze", q: 1, c: { lingote_bronze: 5, couro: 1 }, t: 8 },
+    { out: "espada_aco", q: 1, c: { lingote_aco: 5, couro: 1 }, t: 10 }
+  ],
+  armadura: [
+    { out: "armadura_bronze", q: 1, c: { lingote_bronze: 16, couro: 6 }, t: 14 },
+    { out: "armadura_ferro", q: 1, c: { lingote_ferro: 20, couro: 6 }, t: 18 },
+    { out: "armadura_aco", q: 1, c: { lingote_aco: 24, couro: 8 }, t: 22 }
+  ],
+  forno_alto: [
+    { out: "lingote_aco", q: 1, c: { lingote_ferro: 2, carvao: 2 }, t: 6 },
+    { out: "lingote_titanio", q: 1, c: { minerio_titanio: 2, carvao: 2 }, t: 8 }
+  ],
+  armas_fogo: [
+    { out: "espingarda", q: 1, c: { lingote_aco: 10, madeira: 6 }, t: 16 },
+    { out: "cartucho", q: 4, c: { lingote_ferro: 1, polvora: 2 }, t: 3 },
+    { out: "cartucho_sono", q: 2, c: { lingote_ferro: 1, polvora: 1, cipo_sono: 2 }, t: 3 }
+  ],
+  oficina: [
+    { out: "rifle", q: 1, c: { lingote_titanio: 12, lingote_ouro: 4 }, t: 22 },
+    { out: "traje_calor", q: 1, c: { lingote_titanio: 8, borracha: 6, couro: 6 }, t: 20 },
+    { out: "picareta_titanio", q: 1, c: { lingote_titanio: 4, madeira: 2 }, t: 12 }
+  ],
+  bau: []
+};
+/* segundos de fogo por unidade */
+const MS_COMB = { madeira: 12, carvao: 45 };
+const MS_FILA = 6, MS_MAXIMO = 50, MS_ALC = 10;
+/* na mão fica só o básico; o resto foi para as mesas */
+const MS_MAO_REC = new Set(["machado", "picareta", "lanca", "tocha", "corda", "porrete", "faca", "capim"]);
+const MS_CONS_MAO = {};
+for (let i = RECIPES.length - 1; i >= 0; i--) {
+  const r = RECIPES[i];
+  if (ITEMS[r.out].dur) MS_CONS_MAO[r.out] = r.cost;
+  if (!MS_MAO_REC.has(r.out)) RECIPES.splice(i, 1);
+}
+const msChave = (id, i) => {
+  const r = MS_REC[id][i];
+  return r.k ??= r.out + (MS_REC[id].findIndex((o) => o.out === r.out) < i ? "#" + r.q : "");
+};
+const msReceita = (id, k) => MS_REC[id]?.find((r, i) => msChave(id, i) === k);
+/** O que esta mesa conserta e quanto custa (metade do material). */
+function msConserto(mesa, item) {
+  if (!ITEMS[item]?.dur) return null;
+  const c = MS_REC[mesa].find((r) => r.out === item)?.c ?? (mesa === "bancada" && MS_MAO_REC.has(item) ? MS_CONS_MAO[item] : null);
+  return c ? Object.fromEntries(Object.entries(c).map(([k, v]) => [k, Math.ceil(v / 2)])) : null;
+}
+/* --- vários inventários como se fossem um --- */
+const msTem = (invs, id) => {
+  let n = 0;
+  for (const v of invs) n += v.count(id);
+  return n;
+};
+const msDa = (invs, c, vezes = 1) => Object.entries(c).every(([k, v]) => msTem(invs, k) >= v * vezes);
+function msPaga(invs, c, vezes = 1) {
+  if (!msDa(invs, c, vezes)) return false;
+  for (const [k, v] of Object.entries(c)) {
+    let f = v * vezes;
+    for (const i of invs) {
+      const n = Math.min(f, i.count(k));
+      if (n > 0) i.remove(k, n);
+      f -= n;
+    }
+  }
+  return true;
+}
+const msNome = (id) => ITEMS[id]?.name ?? id;
+const msIc = (id) => svg(MS_SVG[id]);
+/* ---------- modelos ---------- */
+const MS_PROTO = {};
+function msProto(id) {
+  if (MS_PROTO[id]) return MS_PROTO[id];
+  let g, m = null;
+  if (typeof MMmodelo !== "undefined") try {
+    m = MMmodelo(id);
+    g = m?.grupo;
+  } catch (e) {
+    RAMOS.erro("MMmodelo " + id, e);
+  }
+  const [x, y, z] = MS_MESAS[id].cx;
+  if (!g) {
+    // caixa de reserva, só enquanto não há modelo
+    g = new Group();
+    g.add(box$1(mat(MS_MESAS[id].fogo ? PAL.clay : PAL.wood), x, y, z, 0, y / 2, 0), box$1(mat(PAL.woodDark), x * 0.7, 0.05, 0.05, 0, y * 0.6, z / 2));
+    bake(g);
+    if (MS_MESAS[id].fogo) {
+      const f = mesh(G.CONE, new MeshBasicMaterial({ color: 16753978 }), 0, y * 0.35, z / 2, false);
+      f.scale.set(0.2, 0.4, 0.2);
+      f.name = "chama";
+      g.add(f);
+    }
+  }
+  return MS_PROTO[id] = { g, fumaca: m?.fumaca ?? (MS_MESAS[id].fogo ? { x: 0, y, z: 0 } : null), mx: m?.meia?.x ?? x / 2, mz: m?.meia?.z ?? z / 2, alt: Math.max(0.4, m?.altura ?? y) };
+}
+/** Colisor (retângulo girado) no formato da construção por peças. */
+const msLocal = (P) => ({ pts: [[-P.mx, -P.mz], [P.mx, -P.mz], [P.mx, P.mz], [-P.mx, P.mz]], y0: 0, y1: P.alt });
+/** Chão ou piso no ponto, sem contar outras mesas. */
+function msChao(bs, x, z, ref) {
+  let g = ilCtx(bs.hf, x, ref, z, () => bs.hf.H(x, z));
+  bs.queryCols(x - 0.02, x + 0.02, z - 0.02, z + 0.02, (c) => {
+    if (c.pc?.ms || c.st || bldClosest(c, x, z)[2] > 0.02) return;
+    const t = bldTop(c, x, z);
+    if (t <= ref && t > g) g = t;
+  });
+  return g;
+}
+for (const id of MS_ORDEM) BLD_T["ms_" + id] = { id: "ms_" + id, name: MS_MESAS[id].n, desc: MS_MESAS[id].d, cat: "mesa", tierless: true, cost: { madeira: MS_MESAS[id].c }, col: [], sock: [], parts: [], geos: [], hp: 100 };
+/* ---------- sistema ---------- */
+class MsSys {
+  constructor(g, d) {
+    this.g = g;
+    this.lista = [];
+    this.lento = 0;
+    this.win = null;
+    this.raiz = new Group();
+    this.raiz.name = "mesas";
+    g.gfx.scene.add(this.raiz);
+    this.fum = new InstancedMesh(BOX$1, new MeshBasicMaterial({ color: 7303023, transparent: true, opacity: 0.35, depthWrite: false }), 36);
+    this.fum.count = 0;
+    this.fum.frustumCulled = false;
+    this.fum.castShadow = false;
+    this.raiz.add(this.fum);
+    this.m4 = new Matrix4();
+    this.t = 0;
+    MS_ORDEM.forEach(msProto);
+    const p = g.player;
+    p.corpo = d?.corpo && ITEMS[d.corpo]?.kind === "armadura" ? d.corpo : null;
+    p.municao = { ...d?.mun };
+    for (const e of Array.isArray(d?.l) ? d.l : []) if (MS_MESAS[e?.id]) this.poe(e.id, +e.x || 0, +e.y || 0, +e.z || 0, +e.r || 0, e);
+    msVeste(p);
+    this.hud();
+  }
+  tem(id) {
+    return this.lista.some((m) => m.id === id);
+  }
+  poe(id, x, y, z, rot, d) {
+    const P = msProto(id), bs = this.g.build.bs, D = MS_MESAS[id];
+    const m = { id, D, P, x, y, z, rot, fila: [], pronto: {}, comb: null, queima: 0, ativo: false, inv: id === "bau" ? new Inventory(24) : null };
+    if (d) {
+      for (const f of d.f ?? []) if (msReceita(id, f[0]) && f[1] > 0) m.fila.push({ k: f[0], n: f[1] | 0, p: +f[2] || 0 });
+      for (const [k, v] of Object.entries(d.p ?? {})) if (ITEMS[k] && v > 0) m.pronto[k] = v | 0;
+      if (d.c && MS_COMB[d.c[0]] && d.c[1] > 0) m.comb = { id: d.c[0], q: d.c[1] | 0 };
+      m.queima = +d.q || 0;
+      m.inv?.load(d.i);
+    }
+    m.pc = { ms: m, t: "ms_" + id, tier: "madeira", x, y, z, rot, hp: 100, cols: [] };
+    m.g = P.g.clone(true);
+    m.g.position.set(x, y, z);
+    m.g.rotation.y = rot;
+    m.chama = D.fogo ? m.g.getObjectByName("chama") : null;
+    m.tampa = m.inv ? m.g.getObjectByName("tampa") : null;
+    if (m.chama) {
+      m.chama.visible = false;
+      m.cy = m.chama.scale.y;
+    }
+    this.raiz.add(m.g);
+    this.lista.push(m);
+    bs.msN = this.lista.length;
+    this.colide(m);
+    if (Math.abs(y - bs.hf.H(x, z)) < 0.8) this.g.world.clearDeco(x, z, 0.6);
+    return m;
+  }
+  colide(m) {
+    const bs = this.g.build.bs;
+    if (m.col) bs.gridDel(bs.cg, m.col.ks, m.col);
+    const c = m.col = bs.worldCol(msLocal(m.P), m);
+    c.pc = m.pc;
+    c.ks = bs.gridAdd(bs.cg, c.minx, c.maxx, c.minz, c.maxz, c, 6);
+    m.pc.cols = [c];
+  }
+  tira(m) {
+    const bs = this.g.build.bs, i = this.lista.indexOf(m);
+    if (i < 0) return;
+    this.lista.splice(i, 1);
+    bs.gridDel(bs.cg, m.col.ks, m.col);
+    bs.msN = this.lista.length;
+    this.raiz.remove(m.g);
+    this.g.build.aimCache.f = -1;
+    if (this.win?.m === m) RAMOS.fecha();
+  }
+  salva() {
+    const r = (v, k = 100) => Math.round(v * k) / k, p = this.g.player;
+    return {
+      v: 1, corpo: p.corpo ?? null, mun: p.municao,
+      l: this.lista.map((m) => {
+        const o = { id: m.id, x: r(m.x), y: r(m.y, 1e3), z: r(m.z), r: r(m.rot, 1e4) };
+        if (m.fila.length) o.f = m.fila.map((f) => [f.k, f.n, r(f.p)]);
+        if (Object.keys(m.pronto).length) o.p = { ...m.pronto };
+        if (m.comb) o.c = [m.comb.id, m.comb.q];
+        if (m.queima > 0) o.q = r(m.queima);
+        if (m.inv) o.i = m.inv.toJSON();
+        return o;
+      })
+    };
+  }
+  invs(m) {
+    return [this.g.player.inv, ...RAMOS.pede("bau_perto", m.x, m.z, MS_ALC, this.g) ?? []];
+  }
+  /* --- fila --- */
+  pede(m, k, n) {
+    const R = msReceita(m.id, k), g = this.g;
+    if (!R || n < 1) return false;
+    const u = m.fila.at(-1);
+    if (u?.k !== k && m.fila.length >= MS_FILA) {
+      g.hud.toast("A fila está cheia", "b");
+      return false;
+    }
+    if (!msPaga(this.invs(m), R.c, n)) {
+      g.hud.toast("Faltam materiais", "b");
+      return false;
+    }
+    if (u?.k === k) u.n += n;
+    else m.fila.push({ k, n, p: 0 });
+    g.player.syncHeld();
+    if (m.D.fogo && !m.comb && m.queima <= 0) g.hud.toast(`${m.D.n}: ponha madeira ou carvão no fogo`, "b");
+    msAnim(m.D.fogo ? "fabricar" : "martelar", 0.7);
+    return true;
+  }
+  cancela(m, i) {
+    const f = m.fila[i];
+    if (!f) return;
+    const R = msReceita(m.id, f.k), volta = {};
+    for (const [k, v] of Object.entries(R.c)) volta[k] = v * f.n;
+    if (!this.cabe(volta)) return this.g.hud.toast("Sem espaço na mochila para o material", "b");
+    for (const [k, v] of Object.entries(volta)) this.g.player.inv.add(k, v);
+    m.fila.splice(i, 1);
+    this.g.player.syncHeld();
+  }
+  /** Tudo isto cabe na mochila? */
+  cabe(lista) {
+    const v = new Inventory(this.g.player.inv.size);
+    v.slots = this.g.player.inv.slots.map((s) => s ? { ...s } : null);
+    return Object.entries(lista).every(([k, q]) => v.add(k, q) === 0);
+  }
+  pega(m) {
+    const g = this.g, inv = g.player.inv;
+    let n = 0, cheio = false;
+    for (const [k, q] of Object.entries(m.pronto)) {
+      const s = inv.add(k, q);
+      n += q - s;
+      if (q > s) g.hud.toast(`+${q - s} ${msNome(k)}`, "g");
+      if (s) {
+        m.pronto[k] = s;
+        cheio = true;
+      } else delete m.pronto[k];
+    }
+    if (cheio) g.hud.toast("Inventário cheio: parte ficou na mesa", "b");
+    if (n) Sfx.play("pick");
+    g.player.syncHeld();
+  }
+  fogo(m, id) {
+    const invs = this.invs(m), n = Math.min(5, msTem(invs, id));
+    if (!n) return;
+    if (m.comb && m.comb.id !== id && !this.tiraFogo(m)) return;
+    if (m.comb && m.comb.q + n > 50) return this.g.hud.toast("O fogo já tem combustível de sobra");
+    msPaga(invs, { [id]: n });
+    if (m.comb) m.comb.q += n;
+    else m.comb = { id, q: n };
+    this.g.player.syncHeld();
+  }
+  tiraFogo(m) {
+    if (!m.comb) return true;
+    const s = this.g.player.inv.add(m.comb.id, m.comb.q);
+    if (s) {
+      m.comb.q = s;
+      this.g.hud.toast("Inventário cheio", "b");
+      return false;
+    }
+    m.comb = null;
+    return true;
+  }
+  trabalha(m, dt) {
+    m.ativo = false;
+    for (let lim = 4e3; dt > 1e-6 && m.fila.length && lim > 0; lim--) {
+      const f = m.fila[0], R = msReceita(m.id, f.k);
+      let s = Math.min(dt, Math.max(0, R.t - f.p));
+      if (m.D.fogo) {
+        if (m.queima <= 1e-6) {
+          m.queima = 0; // sobra de arredondamento: sem zerar, a janela dizia que ainda havia fogo
+          if (!m.comb) return;
+          m.queima = MS_COMB[m.comb.id];
+          if (--m.comb.q <= 0) m.comb = null;
+        }
+        s = Math.min(s, m.queima);
+        m.queima -= s;
+      }
+      m.ativo = true;
+      f.p += s;
+      dt -= s;
+      if (f.p < R.t - 1e-6) continue;
+      f.p = 0;
+      f.n--;
+      m.pronto[R.out] = (m.pronto[R.out] ?? 0) + R.q;
+      RAMOS.emit("fabricou", R.out, R.q, this.g);
+      if (f.n > 0) continue;
+      m.fila.shift();
+      if (!this.win) this.g.hud.toast(`${m.D.n} · pronto: ${msNome(R.out)}`, "g");
+    }
+  }
+  conserta(m, i) {
+    const p = this.g.player, s = p.inv.slots[i], c = s && msConserto(m.id, s.id), max = s && ITEMS[s.id].dur;
+    if (!c || (s.dur ?? max) >= max) return;
+    if (!msPaga(this.invs(m), c)) return this.g.hud.toast("Faltam materiais", "b");
+    delete s.dur;
+    p.syncHeld();
+    Sfx.play("thunk");
+    msAnim("martelar", 0.7);
+    this.g.hud.toast(`Consertou: ${msNome(s.id)}`, "g");
+  }
+  recolhe(m) {
+    const g = this.g, volta = {};
+    const soma = (c, k = 1) => {
+      for (const [id, q] of Object.entries(c)) if (q * k > 0) volta[id] = (volta[id] ?? 0) + q * k;
+    };
+    if (m.inv?.slots.some((s) => s)) return g.hud.toast("Esvazie o baú antes de recolher", "b");
+    if (m.inv) soma({ bau: 1 });
+    else for (const [id, q] of Object.entries(m.D.c)) soma({ [id]: Math.floor(q / 2) });
+    soma(m.pronto);
+    for (const f of m.fila) soma(msReceita(m.id, f.k).c, f.n);
+    if (m.comb) soma({ [m.comb.id]: m.comb.q });
+    if (!this.cabe(volta)) return g.hud.toast("Sem espaço na mochila para recolher", "b");
+    for (const [id, q] of Object.entries(volta)) g.player.inv.add(id, q);
+    this.tira(m);
+    g.player.syncHeld();
+    g.hud.toast(`Recolheu: ${m.D.n} (+${Object.entries(volta).map(([k, q]) => q + " " + msNome(k).toLowerCase()).join(", ")})`, "g");
+  }
+  /* --- fantasma --- */
+  comeca(id) {
+    const g = this.g, P = msProto(id);
+    g.build?.cancel();
+    g.panel.hide();
+    RAMOS.fecha();
+    g.cancelGhost();
+    const f = P.g.clone(true);
+    f.traverse((o) => {
+      if (o.isMesh) {
+        o.material = g.ghostOk;
+        o.castShadow = false;
+      }
+    });
+    g.gfx.scene.add(f);
+    g.ghost = { kind: "ms:" + id, ms: id, g: f, rot: 0, x: 0, y: 0, z: 0, why: "" };
+    g.tip("ms_por", MB_TOUCH ? "Mire o lugar, toque na mão para colocar e em Girar para virar." : "Mire o lugar: clique ou E coloca, R gira, Esc cancela.");
+  }
+  falta(id) {
+    const D = MS_MESAS[id];
+    if (D.req && !this.tem(D.req)) return "Precisa antes: " + MS_MESAS[D.req].n;
+    return this.g.player.inv.has(D.c) ? "" : "Faltam materiais";
+  }
+  mira() {
+    const g = this.g, gh = g.ghost, b = g.build, bs = b.bs, p = g.player, P = msProto(gh.ms), hf = bs.hf;
+    const R = b.camRay(), so = [0, 1, 2].map((i) => R.o[i] + R.d[i] * R.t0), semMesa = (c) => !!c.pc?.ms;
+    const ph = bs.ray(so, R.d, 7, semMesa), th = b.terrainHit(so, R.d, ph ? ph.t : 7), t = th >= 0 ? th : ph ? ph.t : -1;
+    const fr = g.cam.forward();
+    let dx = fr.x * 2.8, dz = fr.z * 2.8, ref = p.y + 0.6;
+    if (t >= 0) {
+      dx = so[0] + R.d[0] * t - p.x;
+      dz = so[2] + R.d[2] * t - p.z;
+      ref = Math.max(ref, so[1] + R.d[1] * t + 0.1);
+      if (ref > p.y + 1.4) ref = p.y + 0.6;
+    }
+    let L = Math.hypot(dx, dz) || 1;
+    const meio = Math.max(P.mx, P.mz);
+    dx /= L;
+    dz /= L;
+    L = clamp(L, meio + 0.6, 5);
+    let x, y, z, rot, motivo;
+    // encosta na parede: recua até caber
+    for (let i = 0; i < 9; i++, L -= 0.15) {
+      x = p.x + dx * L;
+      z = p.z + dz * L;
+      y = msChao(bs, x, z, ref);
+      let base = Math.PI / 8, giro = 0;
+      if (y > hf.H(x, z) + 0.02) bs.queryCols(x - 0.02, x + 0.02, z - 0.02, z + 0.02, (c) => {
+        if (c.pc && !c.pc.ms && Math.abs(c.y1 - y) < 0.05) base = Math.PI / 2, giro = c.pc.rot;
+      });
+      rot = Math.round((g.cam.yaw - giro) / base) * base + giro + gh.rot;
+      motivo = this.cabeAqui(P, { x, y, z, rot });
+      if (motivo !== "parede" && motivo !== "piso" || L <= meio + 0.6) break;
+    }
+    gh.x = x;
+    gh.z = z;
+    gh.y = motivo === "" ? this.assento : y;
+    gh.giro = rot;
+    gh.why = motivo === "parede" ? "Algo está no caminho" : motivo === "piso" ? "Não cabe inteira neste piso" : motivo;
+    if (!gh.why) gh.why = this.falta(gh.ms);
+    gh.g.visible = !g.uiOpen;
+    gh.g.position.set(x, gh.y, z);
+    gh.g.rotation.y = rot;
+    const m = gh.why ? g.ghostBad : g.ghostOk;
+    gh.g.traverse((o) => {
+      if (o.isMesh) o.material = m;
+    });
+  }
+  /** "" se pode; "parede" (bateu numa peça) ou "piso" (passou da beirada), que valem recuar; senão o motivo. */
+  cabeAqui(P, c) {
+    const g = this.g, w = g.world, bs = g.build.bs, hf = bs.hf, p = g.player;
+    this.assento = c.y;
+    if (!hf.inside(c.x, c.z, 20)) return "Muito perto da borda do mapa";
+    for (const s of w.sites) if (Math.hypot(s.x - c.x, s.z - c.z) < s.r + 4) return "Dentro das terras de uma vila";
+    const piso = c.y > hf.H(c.x, c.z) + 0.02;
+    let lo = c.y, hi = c.y;
+    const k = bs.worldCol(msLocal(P), c);
+    for (const q of k.pts) {
+      const h = msChao(bs, c.x + (q[0] - c.x) * 0.9, c.z + (q[1] - c.z) * 0.9, c.y + 0.5);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+    if (piso && hi - lo > 0.12) return hi > c.y + 0.12 ? "parede" : "piso";
+    if (!piso) {
+      if (lo < w.cfg.water + 0.15) return "Terreno alagado";
+      if (hi - lo > 0.75) return "Terreno muito inclinado";
+      this.assento = lo + (hi - lo) * 0.3;
+    }
+    let bate = false;
+    bs.queryCols(k.minx, k.maxx, k.minz, k.maxz, (o) => {
+      if (!bate && !o.st && bldOverlap(k, o, 0.05)) bate = true;
+    });
+    if (bate) return "parede";
+    if (c.y < hf.H(c.x, c.z) + 2.5) {
+      w.spatial.query(c.x, c.z, 4, (o) => {
+        if (bate || o.kind === "node" && o.ref.deco || !(o.solid() || o.kind === "pb")) return;
+        if (bldClosest(k, o.x, o.z)[2] < (o.kind === "node" ? o.r * 0.75 : o.r)) bate = true;
+      });
+      if (bate) return "Árvore, pedra ou construção no caminho";
+    }
+    const q = bldClosest(k, p.x, p.z);
+    if (q[2] < 0.36 && k.y1 > p.y + 0.3 && k.y0 < p.y + 1.7) return "Você está no caminho";
+    return "";
+  }
+  coloca() {
+    const g = this.g, gh = g.ghost, D = MS_MESAS[gh.ms];
+    if (gh.why) return g.hud.toast("Não dá para colocar aqui: " + gh.why.toLowerCase(), "b");
+    if (!g.player.inv.pay(D.c)) return;
+    const m = this.poe(gh.ms, gh.x, gh.y, gh.z, gh.giro);
+    g.cancelGhost();
+    g.player.face = Math.atan2(m.x - g.player.x, m.z - g.player.z);
+    g.player.action = 0.5;
+    g.player.actionKind = "build";
+    g.player.syncHeld();
+    msAnim("martelar", 0.7);
+    Sfx.play("thunk");
+    g.hud.toast(`${D.n}: no lugar. ${MB_TOUCH ? "Toque na mão" : "Aperte E"} de perto para usar`, "g");
+  }
+  /* --- cada quadro --- */
+  antes(dt) {
+    const g = this.g, inp = g.input;
+    if (this.win) {
+      const fecha = inp.hit("KeyE"), sai = inp.pressed.has("Escape");
+      inp.pressed.clear();
+      if (sai) inp.pressed.add("Escape");
+      const m = this.win.m, p = g.player;
+      if (fecha || g.dead || Math.hypot(m.x - p.x, m.z - p.z) > 5) RAMOS.fecha();
+      else inp.enabled = false;
+    } else if (!g.uiOpen && !g.ghost && !g.build?.ghost && !g.dead && inp.pressed.has("KeyT") && msOpcoes(g.player.heldItem).length > 1) {
+      inp.hit("KeyT");
+      this.trocaMunicao();
+    }
+  }
+  tick(dt) {
+    const g = this.g, p = g.player;
+    this.t += dt;
+    let fogo = null, fd = 30, nf = 0;
+    for (const m of this.lista) {
+      if (m.fila.length) this.trabalha(m, dt);
+      else m.ativo = false;
+      const d = Math.abs(m.x - p.x) + Math.abs(m.z - p.z), v = d < (g.Q.dry ? 60 : 120);
+      if (m.g.visible !== v) m.g.visible = v;
+      if (m.tampa) {
+        const alvo = this.win?.m === m ? -1.9 : 0, r = m.tampa.rotation;
+        if (r.x !== alvo) r.x = r.x < alvo ? Math.min(alvo, r.x + dt * 6) : Math.max(alvo, r.x - dt * 6);
+      }
+      if (!m.D.fogo) continue;
+      if (m.chama) {
+        if (m.chama.visible !== m.ativo) m.chama.visible = m.ativo;
+        if (m.ativo) m.chama.scale.y = m.cy * (1.02 + Math.sin(this.t * 17 + m.x) * 0.16);
+      }
+      if (!m.ativo) continue;
+      if (d < fd) {
+        fd = d;
+        fogo = m;
+      }
+      if (m.P.fumaca && d < 50 && nf < 32) {
+        const f = m.P.fumaca, s = Math.sin(m.rot), c = Math.cos(m.rot), x = m.x + f.x * c + f.z * s, z = m.z - f.x * s + f.z * c;
+        for (let i = 0; i < 4; i++) {
+          const k = (this.t * 0.35 + i / 4) % 1, e = 0.12 + k * 0.3;
+          this.m4.makeScale(e, e, e).setPosition(x + k * 0.5 + Math.sin(i * 9 + k * 3) * 0.08, m.y + f.y + k * 1.6, z + Math.cos(i * 7 + k * 3) * 0.08);
+          this.fum.setMatrixAt(nf++, this.m4);
+        }
+      }
+    }
+    if (nf || this.fum.count) {
+      this.fum.count = nf;
+      this.fum.instanceMatrix.needsUpdate = true;
+    }
+    // reaproveita a luz única da fogueira
+    if (fogo && g.fireLight.intensity === 0) {
+      g.fireLight.position.set(fogo.x + Math.sin(fogo.rot), fogo.y + 1.2, fogo.z + Math.cos(fogo.rot));
+      g.fireLight.intensity = (g.isNight() ? 26 : 6) * (0.9 + Math.sin(this.t * 20) * 0.1);
+    }
+    this.lento -= dt;
+    if (this.lento <= 0) {
+      this.lento = 1;
+      const bs = g.build.bs;
+      for (const m of this.lista) {
+        // tiraram o piso de baixo: a mesa desce
+        const y = msChao(bs, m.x, m.z, m.y + 0.35);
+        if (m.y - y > 0.25) {
+          m.y = m.pc.y = y;
+          m.g.position.y = y;
+          this.colide(m);
+        }
+      }
+      if (!this.lista.length && p.inv.count("madeira") >= 10) g.tip("ms_bancada", MB_TOUCH ? "Toque em Construir e faça uma Bancada (10 madeiras, 5 pedras, 5 fibras)." : "Aperte B e construa uma Bancada (10 madeiras, 5 pedras, 5 fibras). Ela abre as outras mesas.");
+    }
+    if (this.win) this.win.quadro(dt);
+    this.pintaMunicao();
+  }
+  /* --- munição na tela --- */
+  hud() {
+    this.chip = el("button", "ms-mun card hidden");
+    this.chip.type = "button";
+    this.g.hud.root.appendChild(this.chip);
+    this.chip.addEventListener("click", () => this.trocaMunicao());
+  }
+  trocaMunicao() {
+    const p = this.g.player, W = p.heldItem, op = msOpcoes(W);
+    if (op.length < 2) return;
+    const n = op[(op.indexOf(msMunDe(p, W)) + 1) % op.length];
+    p.municao[W] = n;
+    Sfx.play("pick");
+    this.g.hud.toast(`Munição: ${msNome(n)} (${p.inv.count(n)})`);
+  }
+  pintaMunicao() {
+    const g = this.g, p = g.player, W = p.heldItem, op = msOpcoes(W), ver = op.length && !g.mec?.mount && !g.uiOpen && !g.dead && !g.ghost && !g.build?.ghost;
+    let k = "";
+    if (ver) {
+      const id = msMunDe(p, W);
+      k = id + p.inv.count(id) + W;
+      if (k !== this.chipK) {
+        this.chip.innerHTML = `${ICON[id]}<span><b>${esc(msNome(id))} · ${p.inv.count(id)}</b>${op.length > 1 ? `<small>${MB_TOUCH ? "Toque para trocar" : "<kbd>T</kbd>trocar munição"}</small>` : ""}</span>`;
+        this.chip.disabled = op.length < 2;
+      }
+    }
+    if (k !== this.chipK) this.chip.classList.toggle("hidden", !k);
+    this.chipK = k;
+  }
+}
+/* ---------- janela da mesa ---------- */
+class MsJanela {
+  constructor(sys, m) {
+    this.s = sys;
+    this.m = m;
+    this.sel = null;
+    this.pt = 0;
+    this.conf = 0;
+    const bau = !!m.inv;
+    this.el = el("div", "ms-tela", `<div class="ms-win card${bau ? " ms-bau" : ""}" role="dialog" aria-label="${m.D.n}"><div class="ms-topo">${msIc(m.id)}<div><b>${m.D.n}</b><small>${bau ? "As mesas a até 10 m usam o que está aqui" : m.D.d}</small></div><button class="btn sm ghost" data-a="tira">Recolher</button><button class="btn sm ghost ms-x" data-a="x" aria-label="Fechar">✕</button></div>${bau ? '<div class="ms-cols"><div data-p="bau"></div><div data-p="inv"></div></div>' : '<div class="ms-meio"><div class="ms-lista" data-p="lista"></div><div class="ms-det" data-p="det"></div></div><div class="ms-pe" data-p="pe"></div>'}</div>`);
+    this.partes = {};
+    this.el.querySelectorAll("[data-p]").forEach((e) => this.partes[e.dataset.p] = e);
+    this.el.addEventListener("click", (e) => this.clique(e, false));
+    this.el.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      if (m.inv) this.clique(e, true);
+    });
+    if (!bau) this.sel = "r:" + msChave(m.id, 0);
+    this.pinta();
+  }
+  poe(p, h) {
+    const e = this.partes[p];
+    if (e._h !== h) {
+      e.innerHTML = h;
+      e._h = h;
+    }
+  }
+  quadro(dt) {
+    this.pt -= dt;
+    if (this.pt > 0) return;
+    this.pt = 0.12;
+    this.pinta();
+  }
+  pinta() {
+    if (this.conf && performance.now() - this.conf > 3e3) {
+      this.conf = 0;
+      this.el.querySelector("[data-a=tira]").textContent = "Recolher";
+    }
+    if (this.m.inv) return this.pintaBau();
+    const { m, s } = this, p = s.g.player, invs = s.invs(m);
+    let h = "";
+    MS_REC[m.id].forEach((r, i) => {
+      const k = "r:" + msChave(m.id, i), ok = msDa(invs, r.c);
+      h += `<button class="ms-rec${this.sel === k ? " on" : ""}${ok ? "" : " no"}" data-k="${k}">${ICON[r.out]}<span>${esc(msNome(r.out))}${r.x ? ` <em>${r.x}</em>` : ""}</span>${r.q > 1 ? `<i>×${r.q}</i>` : ""}</button>`;
+    });
+    let cons = "";
+    p.inv.slots.forEach((v, i) => {
+      const max = v && ITEMS[v.id].dur;
+      if (!max || (v.dur ?? max) >= max || !msConserto(m.id, v.id)) return;
+      const k = "c:" + i + ":" + v.id;
+      cons += `<button class="ms-rec${this.sel === k ? " on" : ""}" data-k="${k}">${ICON[v.id]}<span>${esc(msNome(v.id))}</span><i>${Math.round(v.dur / max * 100)}%</i></button>`;
+    });
+    this.poe("lista", h + (cons ? `<h4>Consertar</h4>${cons}` : ""));
+    this.poe("det", this.detalhe(invs));
+    this.poe("pe", this.pe(invs));
+    const f = m.fila[0], b = f && this.partes.pe.querySelector(".ms-prog i");
+    if (b) b.style.width = f.p / msReceita(m.id, f.k).t * 100 + "%";
+  }
+  mats(c, invs) {
+    return `<div class="ms-mats">${Object.entries(c).map(([k, v]) => {
+      const t = msTem(invs, k);
+      return `<div class="${t >= v ? "ok" : "no"}">${ICON[k]}<span>${esc(msNome(k))}</span><b>${t}/${v}</b></div>`;
+    }).join("")}</div>`;
+  }
+  detalhe(invs) {
+    const { m, s } = this, [t, a, b] = this.sel.split(":");
+    if (t === "c") {
+      const v = s.g.player.inv.slots[+a], c = v?.id === b && msConserto(m.id, b), max = ITEMS[b].dur;
+      if (!c || (v.dur ?? max) >= max) {
+        this.sel = "r:" + msChave(m.id, 0);
+        return this.detalhe(invs);
+      }
+      return `<div class="ms-tit">${ICON[b]}<div><b>Consertar ${esc(msNome(b).toLowerCase())}</b><small>${Math.round(v.dur / max * 100)}% inteira · metade do material</small></div></div>${this.mats(c, invs)}<div class="ms-bts"><button class="btn" data-cons="${a}"${msDa(invs, c) ? "" : " disabled"}>Consertar</button></div>`;
+    }
+    const R = msReceita(m.id, a), d = ITEMS[R.out], n = this.maximo(R, invs);
+    const inf = [R.q > 1 ? `faz ${R.q}` : "", `${String(R.t).replace(".", ",")} s`, d.prot ? `protege ${Math.round(d.prot * 100)}%` : "", MS_ARMAS[R.out]?.dano ? `dano ${MS_ARMAS[R.out].dano}` : d.dmg > 6 ? `dano ${d.dmg}` : ""].filter(Boolean).join(" · ");
+    return `<div class="ms-tit">${ICON[R.out]}<div><b>${esc(d.name)}</b><small>${inf}</small></div></div><p>${esc(d.desc)}</p>${this.mats(R.c, invs)}<div class="ms-bts"><button class="btn" data-n="1"${n >= 1 ? "" : " disabled"}>Fabricar 1</button><button class="btn ghost" data-n="5"${n >= 5 ? "" : " disabled"} aria-label="Fabricar 5">5</button><button class="btn ghost" data-n="${n}"${n > 1 ? "" : " disabled"}>Máximo${n > 1 ? ` (${n})` : ""}</button></div>`;
+  }
+  maximo(R, invs) {
+    return Math.min(MS_MAXIMO, ...Object.entries(R.c).map(([k, v]) => Math.floor(msTem(invs, k) / v)));
+  }
+  pe(invs) {
+    const m = this.m, pr = Object.entries(m.pronto);
+    let h = "";
+    if (m.D.fogo) {
+      h += `<div class="ms-bl"><h4>Fogo</h4><div class="ms-lin"><button class="slot${m.ativo ? " on" : ""}" data-a="comb" aria-label="Tirar combustível">${m.comb ? ICON[m.comb.id] + `<span class="q">${m.comb.q}</span>` : m.queima > 0 ? svg('<path d="M9 28c-3-7 5-10 5-20 5 4 4 8 6 9 1-2 1-3 1-4 5 6 4 12 1 15z" fill="#ff8a2a"/>') : ""}</button>`;
+      for (const id of Object.keys(MS_COMB)) h += `<button class="btn sm ghost" data-fogo="${id}"${msTem(invs, id) ? "" : " disabled"}>+ ${msNome(id)}</button>`;
+      h += `</div></div>`;
+    }
+    const semFogo = m.D.fogo && !m.comb && m.queima <= 0 && m.fila.length;
+    h += `<div class="ms-bl ms-cresce"><h4>Fila${semFogo ? ' <em class="bad">sem combustível</em>' : ""}</h4><div class="ms-lin">${m.fila.map((f, i) => `<button class="slot" data-canc="${i}" aria-label="Cancelar ${esc(msNome(msReceita(m.id, f.k).out))}">${ICON[msReceita(m.id, f.k).out]}<span class="q">${f.n}</span><span class="k">✕</span>${i ? "" : '<span class="ms-prog"><i></i></span>'}</button>`).join("") || `<small>${pr.length ? "Fila vazia" : "Escolha algo e fabrique. Pode sair: a mesa continua."}</small>`}</div></div>`;
+    if (pr.length) h += `<div class="ms-bl"><h4>Pronto</h4><div class="ms-lin">${pr.slice(0, 4).map(([k, q]) => `<button class="slot ms-pr" data-a="pega" aria-label="Pegar ${esc(msNome(k))}">${ICON[k]}<span class="q">${q}</span></button>`).join("")}<button class="btn sm" data-a="pega">Pegar tudo</button></div></div>`;
+    return h;
+  }
+  pintaBau() {
+    const g = this.s.g, grade = (inv, a) => `<div class="grid">${inv.slots.map((v, i) => `<button class="slot" data-${a}="${i}"${v ? ` title="${esc(msNome(v.id))}"` : " disabled"}>${v ? ICON[v.id] + (v.qty > 1 ? `<span class="q">${v.qty}</span>` : "") : ""}</button>`).join("")}</div>`;
+    this.poe("bau", `<h4>Baú <small>toque para pegar</small></h4>${grade(this.m.inv, "de")}<div class="ms-bts"><button class="btn sm" data-a="tudo">Pegar tudo</button><button class="btn sm ghost" data-a="junta">Guardar iguais</button></div>`);
+    this.poe("inv", `<h4>Mochila <small>toque para guardar</small></h4>${grade(g.player.inv, "para")}`);
+  }
+  /** Move uma pilha (ou 1) sem perder o desgaste da ferramenta. */
+  move(de, para, i, um) {
+    const v = de.slots[i];
+    if (!v) return 0;
+    if (ITEMS[v.id].stack === 1) {
+      const j = para.slots.indexOf(null);
+      if (j < 0) return 0;
+      para.slots[j] = v;
+      de.slots[i] = null;
+      return 1;
+    }
+    const q = um ? 1 : v.qty, n = q - para.add(v.id, q);
+    v.qty -= n;
+    if (v.qty <= 0) de.slots[i] = null;
+    return n;
+  }
+  clique(e, um) {
+    const t = e.target, { m, s } = this, g = s.g;
+    if (t === this.el) return RAMOS.fecha();
+    const b = t.closest("button");
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (d.a === "x") return RAMOS.fecha();
+    if (d.a === "tira") {
+      if (!this.conf) {
+        this.conf = performance.now();
+        b.textContent = "Tocar de novo";
+        return;
+      }
+      s.recolhe(m);
+      this.conf = 1;
+    } else if (d.k) this.sel = d.k;
+    else if (d.n) s.pede(m, this.sel.slice(2), +d.n);
+    else if (d.cons) s.conserta(m, +d.cons);
+    else if (d.canc) s.cancela(m, +d.canc);
+    else if (d.fogo) s.fogo(m, d.fogo);
+    else if (d.a === "comb") s.tiraFogo(m);
+    else if (d.a === "pega") s.pega(m);
+    else if (m.inv) {
+      const A = m.inv, B = g.player.inv;
+      let n = 0;
+      if (d.de) n = this.move(A, B, +d.de, um);
+      else if (d.para) n = this.move(B, A, +d.para, um);
+      else if (d.a === "tudo") for (let i = 0; i < A.size; i++) n += this.move(A, B, i);
+      else if (d.a === "junta") for (let i = 0; i < B.size; i++) if (B.slots[i] && A.count(B.slots[i].id)) n += this.move(B, A, i);
+      if (!n) g.hud.toast(d.a === "junta" ? "Nada igual para guardar" : "Não há espaço", "b");
+      g.player.syncHeld();
+    }
+    if (s.win === this) this.pinta();
+  }
+}
+function msAbre(g, m) {
+  const w = new MsJanela(g.ms, m);
+  RAMOS.abre(g, w.el, () => {
+    if (g.ms.win === w) g.ms.win = null;
+    g.input.enabled = true;
+  });
+  g.ms.win = w;
+}
+/* ---------- ligação com a construção ---------- */
+{
+  const Bp = BldSys.prototype, inter = Bp.interact, pr = Bp.prompt, dem = Bp.demolish, aim = Bp.aim;
+  Bp.interact = function(pc) {
+    if (pc.ms) return msAbre(this.g, pc.ms);
+    return inter.call(this, pc);
+  };
+  Bp.prompt = function(pc) {
+    const m = pc.ms;
+    if (!m) return pr.call(this, pc);
+    const n = Object.values(m.pronto).reduce((a, b) => a + b, 0), mut = (x) => `<span style="color:var(--mut)">${x}</span>`;
+    const st = n ? ` ${mut(`· ${n} pronto${n > 1 ? "s" : ""}`)}` : m.fila.length ? ` ${mut(m.ativo ? "· trabalhando" : "· sem combustível")}` : "";
+    const x = this.dem?.pc === pc && this.dem.t > 0 ? ` · <b>Recolhendo… ${Math.round(this.dem.t * 100)}%</b>` : ` · ${mut("segure <kbd>X</kbd> para recolher")}`;
+    return `<kbd>E</kbd>${m.inv ? "Abrir" : "Usar"} ${esc(m.D.n.toLowerCase())}${st}${x}`;
+  };
+  Bp.demolish = function(pc) {
+    if (pc.ms) return this.g.ms.recolhe(pc.ms);
+    return dem.call(this, pc);
+  };
+  Bp.aim = function() {
+    if (this.bs.pcs.length || !this.bs.msN || this.aimCache.f === this.frame) return aim.call(this);
+    // sem nenhuma peça no mundo a mira original nem procura
+    this.aimCache.f = this.frame;
+    this.aimCache.v = null;
+    const p = this.g.player, R = this.camRay(), so = [0, 1, 2].map((i) => R.o[i] + R.d[i] * R.t0), h = this.bs.ray(so, R.d, 5.5);
+    if (!h) return null;
+    const x = so[0] + R.d[0] * h.t, y = so[1] + R.d[1] * h.t, z = so[2] + R.d[2] * h.t;
+    if (Math.hypot(x - p.x, z - p.z) > 4 || Math.abs(y - p.y - 1) > 4 || this.terrainHit(so, R.d, h.t) >= 0) return null;
+    return this.aimCache.v = { pc: h.pc, x, y, z };
+  };
+  const gy = BldStore.prototype.groundY;
+  BldStore.prototype.groundY = function(x, z, y) {
+    let g = gy.call(this, x, z, y);
+    if (this.msN && !this.pcs.length) this.queryCols(x - 0.2, x + 0.2, z - 0.2, z + 0.2, (c) => {
+      const q = bldClosest(c, x, z);
+      if (q[2] <= 0.16 && c.y1 <= y + 0.6 && c.y1 > g) g = c.y1;
+    });
+    return g;
+  };
+  const pg = BldStore.prototype.pushGround;
+  BldStore.prototype.pushGround = function(p, r) {
+    if (this.pcs.length || !this.msN) return pg.call(this, p, r);
+    const h = this.hf.H(p.x, p.z);
+    this.pushCircle(p, r, h + 0.15, h + 1.4);
+  };
+  const painel = bldPanelHtml;
+  bldPanelHtml = function(p) {
+    return msPainelHtml(p) + painel(p);
+  };
+}
+function msPainelHtml(p) {
+  const s = game?.ms;
+  if (!s) return "";
+  let h = `<h3 style="margin-top:16px">Mesas</h3><p class="note">Comece pela <b>Bancada</b>. Cada mesa fabrica as suas coisas e usa a mochila e os baús a até 10 m. Pode ficar no chão ou dentro de casa.</p>`;
+  for (const id of MS_ORDEM) {
+    const D = MS_MESAS[id], f = s.falta(id), req = f.startsWith("Precisa");
+    h += `<div class="item${req ? " ms-req" : ""}">${msIc(id)}<div><b>${D.n}</b>${s.tem(id) && id !== "bau" ? ' <small class="ms-tenho">já tem</small>' : ""}<small>${D.d}</small>${req ? `<small class="ms-falta">${f}</small>` : ""}<div class="cost">${Object.entries(D.c).map(([k, v]) => `<span class="${p.inv.count(k) >= v ? "" : "no"}">${v} ${msNome(k).toLowerCase()}</span>`).join("")}</div></div><button class="btn sm" data-build="ms:${id}"${f ? " disabled" : ""}>Posicionar</button></div>`;
+  }
+  return h;
+}
+/* ---------- corpo (armadura) ---------- */
+const MS_COR = { roupa_couro: [9067060, 6175266], armadura_bronze: [13208126, 9069094], armadura_ferro: [12041410, 8094344], armadura_aco: [9411238, 6187125], traje_calor: [13658682, 3813934] };
+const MS_ROUPA = {};
+function msVeste(p) {
+  const c = p.char, id = p.corpo;
+  for (const o of c.msRoupa ?? []) o.removeFromParent();
+  c.msRoupa = [];
+  const cor = MS_COR[id];
+  if (!cor) return;
+  const R = MS_ROUPA[id] ??= (() => {
+    const a = mat(cor[0]), b = mat(cor[1]), metal = id.startsWith("armadura"), f = (...l) => {
+      const g = new Group();
+      g.add(...l);
+      return bake(g);
+    };
+    return {
+      peito: f(box$1(a, 0.56, 0.46, 0.36, 0, 0.32, 0), box$1(b, 0.58, 0.07, 0.38, 0, 0.1, 0), box$1(b, 0.08, 0.4, 0.38, 0, 0.34, 0), box$1(a, 0.54, 0.14, 0.36, 0, -0.06, 0)),
+      ombro: f(box$1(a, 0.2, 0.16, 0.22, 0, 0, 0), box$1(b, 0.21, 0.04, 0.23, 0, -0.08, 0)),
+      coxa: f(box$1(a, 0.225, 0.28, 0.25, 0, -0.16, 0)),
+      canela: f(box$1(b, 0.18, 0.24, 0.2, 0, -0.2, 0)),
+      casco: metal ? f(box$1(a, 0.48, 0.18, 0.5, 0, 0.36, -0.01), box$1(b, 0.5, 0.05, 0.52, 0, 0.27, -0.01), box$1(b, 0.07, 0.05, 0.44, 0, 0.46, -0.01)) : null
+    };
+  })();
+  const poe = (pai, m) => {
+    if (!pai || !m) return;
+    const o = m.clone();
+    pai.add(o);
+    c.msRoupa.push(o);
+  };
+  poe(c.spine, R.peito);
+  for (const i of [0, 1]) {
+    poe(c.sh[i], R.ombro);
+    poe(c.hip[i], R.coxa);
+    poe(c.kn[i], R.canela);
+  }
+  poe(c.head, R.casco);
+}
+/** Veste o item do espaço i; sem i, tira a roupa. */
+function msCorpo(g, i) {
+  const p = g.player, inv = p.inv;
+  if (i == null) {
+    if (!p.corpo) return;
+    if (inv.add(p.corpo, 1)) return g.hud.toast("Inventário cheio", "b");
+    p.corpo = null;
+  } else {
+    const s = inv.slots[i];
+    if (ITEMS[s?.id]?.kind !== "armadura") return;
+    const velha = p.corpo;
+    p.corpo = s.id;
+    inv.slots[i] = velha ? { id: velha, qty: 1 } : null;
+    g.hud.toast(`Vestiu: ${msNome(p.corpo)} (−${Math.round(ITEMS[p.corpo].prot * 100)}% de dano)`, "g");
+  }
+  msVeste(p);
+  p.syncHeld();
+}
+RAMOS.on("dano_jogador", (o, g) => {
+  const A = ITEMS[g.player.corpo], c = String(o.causa ?? "");
+  if (!A?.prot || !(o.d > 0) || /queda/i.test(c)) return;
+  if (/calor/i.test(c)) return A.calor ? 0 : undefined;
+  if (/lava|queima/i.test(c)) return A.calor ? o.d * 0.5 : undefined;
+  return o.d * (1 - A.prot);
+}, 100);
+{
+  const Pp = Panel.prototype, rn = Pp.render, ck = Pp.click;
+  Pp.render = function() {
+    rn.call(this);
+    if (!this.open || !this.act.ms) return;
+    const p = this.p, B = this.body;
+    if (this.tab === "inv") {
+      const id = p.corpo, h = `<button class="slot${id ? " on" : ""}" data-ms-corpo aria-label="Corpo">${id ? ICON[id] : svg('<path d="M8 5l5 2h6l5-2 4 7-4 3v12H8V15l-4-3z" fill="none" stroke="#a9b3a0" stroke-width="1.6" stroke-dasharray="3 2"/>')}</button><div><b>Corpo</b><small>${id ? `${esc(msNome(id))} · protege ${Math.round(ITEMS[id].prot * 100)}%${ITEMS[id].calor ? " e aguenta calor" : ""}. Toque para tirar.` : "Sem proteção. Selecione uma roupa ou armadura e toque em Vestir."}</small></div>`;
+      let e = B.querySelector(".ms-corpo");
+      if (!e) B.querySelector(".grid")?.before(e = el("div", "ms-corpo"));
+      if (e && e._h !== h) e.innerHTML = e._h = h;
+      const s = p.inv.slots[this.sel], a = !s ? "" : ITEMS[s.id].kind === "armadura" ? "Vestir" : s.id === "bau" ? "Colocar" : "", dt = B.querySelector(".detail");
+      if (a && dt && !dt.querySelector("[data-ms-item]")) {
+        const b = el("button", "btn sm", a);
+        b.dataset.msItem = this.sel;
+        dt.querySelector("p").after(b, " ");
+      }
+      if (s && dt && !dt.querySelector("[data-ms-fora]")) {
+        const b = el("button", "btn sm ghost", "Jogar fora");
+        b.dataset.msFora = this.sel;
+        dt.append(" ", b);
+      }
+    } else if (this.tab === "craft" && !B.querySelector(".ms-nota")) B.append(el("p", "note ms-nota", "O resto se fabrica nas mesas: abra <b>Construir</b> e comece pela Bancada."));
+  };
+  Pp.click = function(e) {
+    const g = this.act.ms;
+    if (g) {
+      if (e.target.closest("[data-ms-corpo]")) {
+        msCorpo(g, null);
+        return this.render();
+      }
+      const f = e.target.closest("[data-ms-fora]");
+      if (f) {
+        // dois toques, para não perder nada sem querer
+        if (!f.dataset.ok) {
+          f.dataset.ok = "1";
+          f.textContent = "Tocar de novo para jogar fora";
+          return;
+        }
+        const v = this.p.inv.slots[+f.dataset.msFora];
+        this.p.inv.slots[+f.dataset.msFora] = null;
+        this.p.syncHeld();
+        this.sel = -1;
+        if (v) g.hud.toast(`Jogou fora: ${v.qty > 1 ? v.qty + " " : ""}${msNome(v.id)}`);
+        return this.render();
+      }
+      const b = e.target.closest("[data-ms-item]");
+      if (b) {
+        g.useSlot(+b.dataset.msItem);
+        this.sel = -1;
+        return this.render();
+      }
+    }
+    return ck.call(this, e);
+  };
+}
+/* ---------- armas ---------- */
+/* mun munições aceitas (a primeira é a comum), vel m/s, cd espera, tipo animação, dano só para mostrar na mesa */
+const MS_ARMAS = {
+  zarabatana: { mun: ["dardo", "dardo_sono"], vel: 30, cd: 1, tipo: "zarabatana", som: "blow", en: 0.5 },
+  arco: { mun: ["flecha", "flecha_sono"], cd: 0.45, tipo: "arco_solta", som: "bow", en: 2 },
+  besta: { mun: ["flecha", "flecha_sono"], vel: 64, cd: 1.5, tipo: "besta", som: "bow", en: 1, mira: true, forca: 1.65, dano: 53 },
+  espingarda: { mun: ["cartucho", "cartucho_sono"], vel: 85, cd: 1.3, tipo: "espingarda", som: "tiro", en: 2, mira: true, sai: "chumbo", dano: 80 },
+  rifle: { mun: ["cartucho"], vel: 170, cd: 1.1, tipo: "rifle", som: "tiro", en: 2, mira: true, sai: "bala", dano: 95 }
+};
+/* dano fixo, sono que põe, g gravidade, volta chance de recolher do chão, cai distância (m) em que o dano começa a cair */
+const MS_PROJ = {
+  dardo_sono: { dano: 0, sono: 20, g: 4, volta: 0.5 },
+  flecha_sono: { dano: 8, sono: 35, g: 7, volta: 0.85 },
+  cartucho_sono: { dano: 12, sono: 90, g: 1.5, volta: 0 },
+  chumbo: { dano: 80, cai: 8, min: 20, g: 1.5, volta: 0 },
+  bala: { dano: 95, g: 1, volta: 0 }
+};
+for (const [id, cd, reach, kb] of [["espada_bronze", 0.6, 2.6, 1.1], ["espada_aco", 0.58, 2.7, 1.3], ["picareta_bronze", 0.72, 2.3, 1], ["picareta_ferro", 0.7, 2.3, 1.1], ["picareta_aco", 0.68, 2.3, 1.2], ["picareta_titanio", 0.6, 2.3, 1.2], ["machado_ferro", 0.65, 2.4, 1.3]]) WEAP[id] = { dmg: ITEMS[id].dmg, cd, reach, kb, style: "slash" };
+for (const id of ["besta", "espingarda", "rifle"]) WEAP[id] = { dmg: ITEMS[id].dmg, cd: 0.8, reach: 2, kb: 1, style: "punch", ranged: true };
+/* quanto do tempo de coleta normal cada ferramenta gasta */
+const MS_RAPIDO = { machado_ferro: 0.5, picareta_bronze: 0.85, picareta_ferro: 0.7, picareta_aco: 0.58, picareta_titanio: 0.42 };
+/** Ferramenta de metal conta como a de pedra para o jogo base. */
+const msFerr = (id) => id === "machado_ferro" ? "machado" : id && id.startsWith("picareta_") ? "picareta" : id;
+const msOpcoes = (w) => MS_ARMAS[w]?.mun ?? [];
+/** Munição da arma: a escolhida; sem escolha, a primeira que houver na mochila. */
+function msMunDe(p, w) {
+  const op = msOpcoes(w), e = p.municao?.[w];
+  return op.includes(e) ? e : op.find((id) => p.inv.count(id) > 0) ?? op[0];
+}
+const msMun = (C2, base) => msOpcoes(C2.p.heldItem).includes(base) ? msMunDe(C2.p, C2.p.heldItem) : base;
+const msAnim = (tipo, dur, alvo) => RAMOS.emit("anim", { quem: "jogador", tipo, dur, alvo });
+const MS_GOLPE = { espada_bronze: "espada", espada_aco: "espada", machado: "machado", machado_ferro: "machado", picareta: "picareta", picareta_bronze: "picareta", picareta_ferro: "picareta", picareta_aco: "picareta", picareta_titanio: "picareta", faca: "faca", lanca: "lanca", porrete: "porrete", tocha: "porrete" };
+{
+  const Cp = Combat.prototype, input = Cp.input, shoot = Cp.shoot, land = Cp.land, model = Cp.model, attack = Cp.attack, ui = Cp.ui, throwS = Cp.throwSpear, onCraft = Cp.onCraft, sfx = Sfx.play;
+  Sfx.play = function(k) {
+    if (k !== "tiro") return sfx.call(this, k);
+    this.noise(0.35, 0.4, 500, 0.4, "lowpass");
+    return this.tone(120, 35, 0.22, "square", 0.16);
+  };
+  Cp.noAmmo = function(id) {
+    if (this.fullT > 0) return;
+    this.fullT = 1.5;
+    const k = msMun(this, id), outra = msOpcoes(this.p.heldItem).find((o) => o !== k && this.p.inv.count(o) > 0);
+    this.g.hud.toast(`Sem ${msNome(k).toLowerCase()}. ` + (outra ? `Você tem ${msNome(outra).toLowerCase()}: ${MB_TOUCH ? "toque na munição para trocar" : "T troca"}` : `Faça na ${k.startsWith("cartucho") ? "mesa de armas de fogo" : "mesa do flecheiro"}`), "b");
+  };
+  Cp.input = function(inp, dt) {
+    const g = this.g, p = this.p, W = MS_ARMAS[p.heldItem], m = MEC.sys?.mount;
+    if (!W?.mira || g.dead || g.uiOpen || !p.stats.alive || g.ghost || g.build?.ghost || m && (m.rodeo || m.bare)) {
+      if (this.msMira) this.aiming = this.msMira = false;
+      const puxava = this.drawing;
+      input.call(this, inp, dt);
+      if (this.drawing && !puxava) msAnim("arco_puxa", 0.8);
+      return;
+    }
+    this.drawing = this.blocking = false;
+    this.draw = this.aimT = 0;
+    this.aiming = this.msMira = this.rmb && inp.enabled;
+    if (this.aiming) this.faceFwd();
+    this.tip("arma_" + p.heldItem, `${msNome(p.heldItem)}: ${MB_TOUCH ? "Atacar atira, Defender mira" : "clique atira, botão direito mira"}.`);
+    if (this.cd > 0 || !(inp.clicks > 0 || this.lmb && inp.enabled && inp.locked)) return;
+    if (p.inv.count(msMunDe(p, p.heldItem)) > 0) this.shoot(W.mun[0], W.forca ?? 1);
+    else if (inp.clicks > 0) this.noAmmo(W.mun[0]);
+  };
+  Cp.shoot = function(kind, power) {
+    const p = this.p, id = p.heldItem, W = MS_ARMAS[id];
+    if (!W) return shoot.call(this, kind, power);
+    kind = msMun(this, kind);
+    if (!p.inv.remove(kind, 1)) return;
+    this.faceFwd();
+    const { start, dir } = this.aimDir(), sai = W.sai && kind === "cartucho" ? W.sai : kind;
+    if (W.som === "tiro" && !this.aiming) dir.add(this.v1.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.02)).normalize();
+    this.spawn(sai, start, dir.multiplyScalar(W.vel ?? 16 + 36 * power), { power, de: start.clone() });
+    const G2 = MS_PROJ[sai]?.g;
+    if (G2 != null) this.proj.at(-1).grav = G2;
+    this.cd = W.cd;
+    this.swing = { style: id === "arco" ? "release" : "blow", t: 0, dur: 0.4, hitAt: 9, done: true, id };
+    Sfx.play(W.som);
+    this.wear(1);
+    p.stats.energia = Math.max(0, p.stats.energia - W.en);
+    if (W.som === "tiro") {
+      // o estouro assusta quem está em volta
+      for (const a of this.g.world.animals) if (a.hp > 0 && !a.pet && Math.abs(a.x - p.x) < 40 && Math.abs(a.z - p.z) < 40) a.alertT = Math.max(a.alertT, 8);
+    }
+    msAnim(W.tipo, Math.min(1, W.cd));
+  };
+  const geo = {};
+  Cp.model = function(kind) {
+    if (!MS_PROJ[kind]) return model.call(this, kind);
+    const g = new Group();
+    if (!geo[kind]) {
+      const t = new Group(), roxo = mat(9071824), metal = mat(12095534), b = (m, x, y, z, a, c, d) => t.add(box$1(m, x, y, z, a, c, d, false));
+      if (kind === "chumbo") for (let i = 0; i < 7; i++) b(mat(3355443), 0.03, 0.03, 0.05, Math.cos(i * 2.4) * 0.03 * i, Math.sin(i * 2.4) * 0.03 * i, i * 0.03);
+      else if (kind === "bala") b(metal, 0.025, 0.025, 0.4, 0, 0, 0);
+      else if (kind === "cartucho_sono") b(roxo, 0.05, 0.05, 0.16, 0, 0, 0), b(metal, 0.02, 0.02, 0.12, 0, 0, 0.12);
+      else {
+        const f = kind === "flecha_sono", L = f ? 0.7 : 0.32;
+        b(mat(13217930), f ? 0.025 : 0.018, f ? 0.025 : 0.018, L, 0, 0, -L * 0.28);
+        b(roxo, 0.045, 0.045, 0.1, 0, 0, L * 0.25);
+        b(roxo, 0.07, f ? 5e-3 : 0.05, 0.1, 0, 0, -L * 0.72);
+      }
+      geo[kind] = bake(t).children[0];
+    }
+    g.add(geo[kind].clone());
+    return g;
+  };
+  Cp.land = function(pr, end) {
+    const M2 = MS_PROJ[pr.kind];
+    if (!M2) return land.call(this, pr, end);
+    const g = this.g, a = end.a;
+    if (a) {
+      this.group.remove(pr.m);
+      let d = M2.dano;
+      if (M2.cai) d = Math.max(M2.min, Math.round(d * Math.min(1, M2.cai / Math.max(1, pr.p.distanceTo(pr.data.de)))));
+      if (d > 0) {
+        // munição de sono tem dano fixo: sem o bônus de ataque furtivo
+        if (M2.sono) a.alertT = Math.max(a.alertT, 0.01);
+        this.damageAnimal(a, d, { kb: M2.sono ? 0.2 : 1.6, weapon: M2.sono || pr.kind === "bala" ? "flecha" : "chumbo" });
+      } else {
+        this.hitMark(false);
+        Sfx.play("hit");
+      }
+      if (M2.sono && a.hp > 0) {
+        this.lastHit = a;
+        this.lastHitT = 6;
+        RAMOS.emit("sono", a, M2.sono, pr.kind, g);
+      }
+      return;
+    }
+    if (end.lost || Math.random() >= M2.volta) {
+      this.group.remove(pr.m);
+      if (!end.lost) Sfx.play("thunk");
+      return;
+    }
+    return land.call(this, pr, end);
+  };
+  Cp.attack = function(a) {
+    const r = attack.call(this, a), t = MS_GOLPE[this.p.heldItem];
+    if (r && t) msAnim(t, this.swing?.dur ?? 0.4, a ?? undefined);
+    return r;
+  };
+  Cp.throwSpear = function(pw) {
+    const n = this.proj.length;
+    throwS.call(this, pw);
+    if (this.proj.length > n) msAnim("arremesso", 0.45);
+  };
+  Cp.ui = function(dt) {
+    ui.call(this, dt);
+    const W = MS_ARMAS[this.p.heldItem];
+    if (!W?.mira) {
+      this.msFov = 0;
+      return;
+    }
+    this.showCross = true;
+    this.g.hud.setCross(true);
+    this.ch.style.opacity = "0";
+    if (this.aiming && W.tipo === "rifle") {
+      const cam = this.g.gfx.camera;
+      cam.fov = this.msFov = lerp(this.msFov || cam.fov, 28, 1 - Math.exp(-10 * dt));
+      cam.updateProjectionMatrix();
+    } else this.msFov = 0;
+  };
+  Cp.onCraft = function(id) {
+    if (id !== "arco") onCraft.call(this, id);
+  };
+}
+/* ---------- ganchos no jogo ---------- */
+{
+  const Gp = Game.prototype, sg = Gp.startGhost, ug = Gp.updateGhost, pg = Gp.placeGhost, pf = Gp.promptFor, act = Gp.act, hurt = Gp.hurt, us = Gp.useSlot, cr = Gp.craft, ck = Gp.cook, rs = Gp.respawn, sl = Gp.sleep;
+  Gp.startGhost = function(k) {
+    return k.startsWith("ms:") ? this.ms.comeca(k.slice(3)) : sg.call(this, k);
+  };
+  Gp.updateGhost = function() {
+    return this.ghost?.ms ? this.ms.mira() : ug.call(this);
+  };
+  Gp.placeGhost = function() {
+    return this.ghost?.ms ? this.ms.coloca() : pg.call(this);
+  };
+  Gp.promptFor = function(t) {
+    const gh = this.ghost, p = this.player;
+    if (gh?.ms && !this.build?.ghost) {
+      const n = esc(MS_MESAS[gh.ms].n);
+      return gh.why ? `<span class="bad">${n}: ${esc(gh.why)}</span> · R gira · Esc cancela` : `<kbd>E</kbd>Colocar ${n.toLowerCase()} · R gira · Esc cancela`;
+    }
+    if (!gh && !this.build?.ghost && t && (t.kind === "fire" || t.kind === "pb" && t.b.kind === "fogueira" && !t.b.working) && p.inv.slots.find((s) => s && ITEMS[s.id].cook)?.id === "latex") return "<kbd>E</kbd>Ferver látex na fogueira";
+    return pf.call(this, t);
+  };
+  Gp.act = function() {
+    const p = this.player, t = this.target, livre = !this.ghost && !this.build?.ghost && p.action <= 0.05 && p.stats.alive, sede = p.stats.sede;
+    act.call(this);
+    if (!livre || !t || p.action <= 0.05) return;
+    const f = msFerr(p.heldItem);
+    // 0.42 = tempo do jogo base; outro valor quer dizer que outro ramo já cuidou desta coleta
+    if (t.kind === "node" && p.action === 0.42 && (t.n.type === "tree" && f === "machado" || t.n.type === "rock" && f === "picareta")) {
+      p.action *= MS_RAPIDO[p.heldItem] ?? 1;
+      msAnim(f, p.action, t.n);
+    } else if (t.kind === "water" && p.stats.sede > sede) msAnim("beber", 0.6);
+    else if (t.kind === "pb" && t.b.working) msAnim("martelar", 0.55);
+  };
+  Gp.hurt = function(d, cause, src) {
+    if (!this.player.stats.alive || this.dead) return;
+    const o = { d, causa: cause, src };
+    d = RAMOS.pede("dano_jogador", o, this) ?? o.d;
+    if (!(d > 0)) return;
+    return hurt.call(this, d, cause, src);
+  };
+  Gp.useSlot = function(i) {
+    const p = this.player, s = p.inv.slots[i], d = s && ITEMS[s.id];
+    if (!d || !this.ms) return us.call(this, i);
+    if (d.kind === "armadura") return msCorpo(this, i);
+    if (s.id === "bau") return this.ms.comeca("bau");
+    const w = Object.keys(MS_ARMAS).filter((k) => MS_ARMAS[k].mun.includes(s.id));
+    if (w.length) {
+      for (const k of w) p.municao[k] = s.id;
+      return this.hud.toast("Munição escolhida: " + d.name);
+    }
+    const n = p.inv.count(d.id);
+    us.call(this, i);
+    if (d.food && p.inv.count(d.id) < n) msAnim("comer", 0.8);
+  };
+  Gp.craft = function(i) {
+    const r = RECIPES[i], inv = this.player.inv, n = r ? inv.count(r.out) : 0;
+    cr.call(this, i);
+    if (!r || inv.count(r.out) <= n) return;
+    RAMOS.emit("fabricou", r.out, r.qty, this);
+    msAnim("fabricar", r.time);
+  };
+  Gp.cook = function() {
+    const p = this.player, i = p.inv.slots.findIndex((s) => s && ITEMS[s.id].cook);
+    if (i < 0 || p.inv.slots[i].id !== "latex") return ck.call(this);
+    if (p.inv.room("borracha") < 1) return this.hud.toast("Inventário cheio", "b");
+    p.inv.remove("latex", 1);
+    p.inv.add("borracha", 1);
+    p.action = 1;
+    p.actionKind = "build";
+    p.syncHeld();
+    this.hud.toast("Ferveu o látex: Borracha", "g");
+    RAMOS.emit("fabricou", "borracha", 1, this);
+  };
+  Gp.respawn = function() {
+    this.player.corpo = null;
+    msVeste(this.player);
+    return rs.call(this);
+  };
+  Gp.sleep = function() {
+    const parte = (6 / 24 - this.t + 1) % 1;
+    // as mesas trabalham durante a noite
+    if (this.ms) for (const m of this.ms.lista) this.ms.trabalha(m, parte * DAY_LEN);
+    sl.call(this);
+  };
+  /* textos antigos que mandavam fabricar na mão */
+  const to = Hud.prototype.toast;
+  Hud.prototype.toast = function(t, k) {
+    if (typeof t === "string" && t.includes("(C)")) t = /emplastro/i.test(t) ? t.replace("(C)", "(pilão do pajé)") : /isca/i.test(t) ? t.replace("(C)", "(bancada)") : /cabresto|sela/i.test(t) ? t.replace(" (C)", " na selaria") : t;
+    return to.call(this, t, k);
+  };
+}
+RAMOS.on("init", (g) => {
+  g.ms = new MsSys(g, g.ramosSave?.mesas);
+  g.panel.act.ms = g;
+  const hot = g.hud.onHotbar;
+  g.hud.onHotbar = (i) => {
+    if (i === g.player.hotbar && msOpcoes(g.player.heldItem).length > 1) g.ms.trocaMunicao();
+    else hot(i);
+  };
+  g.player.syncHeld();
+});
+RAMOS.on("antes", (dt, g) => g.ms?.antes(dt));
+RAMOS.on("tick", (dt, g) => g.ms?.tick(dt));
+RAMOS.on("salva", (o, g) => {
+  const d = g.ms ? g.ms.salva() : g.ramosSave?.mesas;
+  if (d) o.mesas = d;
+});
+RAMOS.on("alvos", (consider, g) => {
+  if (!g.ms) return;
+  const p = g.player;
+  for (const m of g.ms.lista) if (Math.abs(m.x - p.x) < 5 && Math.abs(m.z - p.z) < 5 && Math.abs(m.y - p.y) < 1.6) {
+    // distância até a borda da mesa, não até o centro
+    const q = bldClosest(m.col, p.x, p.z);
+    consider({ kind: "piece", pc: m.pc }, m.x, m.z, Math.hypot(m.x - p.x, m.z - p.z) - q[2], 1.5);
+  }
+});
+RAMOS.on("bau_perto", (x, z, r, g) => g.ms?.lista.filter((m) => m.inv && Math.hypot(m.x - x, m.z - z) <= r).map((m) => m.inv));
+/* ==== fim [mesas] ==== */
+
+/* ==== [doma] ==== */
+/* Doma por sono: dardo, flecha, cartucho, fumaça ou isca enchem a barra de sono; dormindo, o bicho come uma porção
+ * a cada 20 s até a confiança chegar em 100%. Vale para todas as espécies. Também: utilidades dos bichos domados,
+ * selas, 11 montarias com ataque próprio e o tamanho real de cada espécie.
+ * Estende MecSys ([mecanicas]) e [cavalos]: a.tm = { torpor (sono), ko (dormindo), prog (confiança), eff (qualidade) }. */
+const DM_MAX = 20;
+/* o que cada dieta aceita (meia porção; a preferida vale inteira) */
+const DM_DIETA = {
+  carne: ["carne_crua", "peixe"],
+  peixe: ["peixe", "carne_crua"],
+  planta: ["capim", "folhas", "milho", "frutas"],
+  fruta: ["frutas", "milho", "folhas", "castanha", "rapadura"],
+  cavalo: ["milho", "cana", "rapadura", "capim"],
+  inseto: ["insetos", "isca_minhoca", "ovo"],
+  ovo: ["ovo", "insetos", "carne_crua", "frutas"]
+};
+/* id: [comida preferida, dieta, porções, para que serve, habilidades, modo especial de adormecer]
+ * habilidades (todas genéricas, ver dmHabil): colhe [tipo de planta ou null, itens, segundos] · pega · alarme raio · radar [tipo, raio]
+ * mapa raio · guarda raio · espanta [quem, raio] · carga casas · bando · sorte · fome · calma · cresce · luz · sono · distrai · ombro */
+const DM_ESP = {
+  onca: ["carne_crua", "carne", 6, "Luta ao seu lado, leva você e enxerga bichos à noite", { guarda: 16, radar: ["noite", 45] }],
+  onca_parda: ["carne_crua", "carne", 4, "Caça ao seu lado e guarda a base", { guarda: 16 }],
+  jaguatirica: ["carne_crua", "carne", 2, "Caça bichos pequenos e traz carne", { colhe: [null, ["carne_crua"], 200] }],
+  cachorro_vinagre: ["carne_crua", "carne", 1, "Matilha: mais forte em grupo", { bando: 1, guarda: 14 }],
+  lobo_guara: ["frutas", "fruta", 2, "Fareja plantas com fruta e mostra no mapa", { radar: ["planta", 50] }],
+  bufalo: ["milho", "planta", 8, "Montaria que mais carrega peso", { carga: 24 }],
+  anta: ["frutas", "planta", 5, "Montaria de mata e rio", { carga: 12 }],
+  cavalo_pantaneiro: ["milho", "cavalo", 4, "Montaria mais rápida em terra", { carga: 6 }],
+  cavalo: ["milho", "cavalo", 4, "Montaria rápida, corre em água rasa", { carga: 6 }],
+  puruca: ["milho", "cavalo", 3, "Montaria pequena, não atola", { carga: 6 }],
+  cervo_pantanal: ["capim", "planta", 3, "Montaria de brejo, pula alto", {}],
+  ema: ["frutas", "fruta", 2, "Montaria de arrancada, bota ovo", { colhe: [null, ["ovo"], 300] }],
+  tamandua: ["insetos", "inseto", 3, "Junta insetos e defende a base", { colhe: [null, ["insetos"], 80], guarda: 12, espanta: ["inseto", 14] }],
+  tatu_canastra: ["insetos", "inseto", 3, "Cava pedra e às vezes minério", { colhe: [null, ["pedra", "pedra", "pedra", "minerio_cobre", "minerio_estanho"], 75], radar: ["pedra", 45] }],
+  veado_mateiro: ["capim", "planta", 2, "Avisa quando há perigo", { alarme: 38 }],
+  capivara: ["capim", "planta", 2, "Acalma: os bichos por perto gastam menos fome", { calma: 25 }],
+  queixada: ["milho", "fruta", 2, "Bando de defesa", { bando: 1, guarda: 14 }],
+  cateto: ["frutas", "fruta", 2, "Desenterra raízes e fibra", { colhe: [null, ["fibra", "fibra", "cipo_sono"], 90] }],
+  jabuti: ["frutas", "fruta", 2, "Baú que anda (devagar)", { carga: 12 }],
+  iguana: ["folhas", "planta", 1, "Colhe folhas e fibra", { colhe: ["bush", ["folhas", "fibra"], 60] }],
+  jacuraru: ["ovo", "ovo", 1, "Acha ovos", { colhe: [null, ["ovo"], 260] }],
+  paca: ["frutas", "fruta", 1, "Acha frutas", { colhe: ["bush", ["frutas"], 70] }],
+  ourico: ["folhas", "planta", 1, "Solta espinhos para armas", { colhe: [null, ["espinho"], 120] }],
+  cutia: ["castanha", "fruta", 1, "Enterra castanhas: as plantas por perto voltam mais rápido", { cresce: 16, colhe: [null, ["castanha"], 150] }],
+  tatu: ["insetos", "inseto", 1, "Cava barro e pedra", { colhe: [null, ["barro", "pedra"], 70] }],
+  tatu_bola: ["insetos", "inseto", 1, "Distrai quem ataca você", { distrai: 14 }],
+  quati: ["frutas", "fruta", 1, "Pega flechas e itens caídos", { pega: 25 }],
+  gamba: ["ovo", "ovo", 1, "Espanta cobras", { espanta: ["cobra", 16] }],
+  macaco_aranha: ["frutas", "fruta", 1, "Colhe no alto das árvores", { colhe: ["tree", ["frutas", "castanha", "folhas"], 60] }],
+  guariba: ["folhas", "planta", 2, "O ronco afasta predadores", { espanta: ["predador", 15] }],
+  preguica: ["folhas", "planta", 2, "Vai no ombro e você gasta menos fome", { ombro: 1, fome: 0.35 }],
+  macaco_prego: ["castanha", "fruta", 1, "Quebra coco e castanha", { colhe: ["tree", ["castanha"], 70] }],
+  uacari: ["frutas", "fruta", 1, "Colhe frutas da mata alagada", { colhe: ["tree", ["frutas"], 70] }],
+  sauim_coleira: ["frutas", "fruta", 1, "Vai no ombro e avisa perigo", { ombro: 1, alarme: 32 }],
+  mico_leao: ["frutas", "fruta", 1, "Vai no ombro e dá sorte na coleta", { ombro: 1, sorte: 0.2 }],
+  harpia: ["carne_crua", "carne", 2, "Ave de caça, ataca do alto", { guarda: 18, radar: ["bicho", 55] }],
+  tuiuiu: ["peixe", "peixe", 1, "Pesca sozinho", { colhe: ["agua", ["peixe"], 110] }],
+  urubu_rei: ["carne_crua", "carne", 1, "Mostra carcaças no mapa", { radar: ["carcaca", 60] }],
+  mutum: ["milho", "fruta", 1, "Dá ovo e penas", { colhe: [null, ["ovo", "penas"], 200] }],
+  arara: ["castanha", "fruta", 1, "Mostra o mapa em volta", { mapa: 65 }],
+  arara_azul: ["castanha", "fruta", 1, "Voa longe e abre muito mapa", { mapa: 85 }],
+  tucano: ["frutas", "fruta", 1, "Traz frutas da copa", { colhe: ["tree", ["frutas"], 80] }],
+  jacu: ["frutas", "fruta", 1, "Alarme da base", { alarme: 42 }],
+  cigana: ["folhas", "planta", 1, "O cheiro afasta insetos", { espanta: ["inseto", 16] }],
+  garca: ["peixe", "peixe", 1, "Mostra onde tem peixe", { radar: ["peixe", 55] }],
+  seriema: ["insetos", "inseto", 1, "Mata cobras perto da base", { guarda: 16, soCobra: 1 }],
+  beija_flor: ["rapadura", "fruta", 1, "Faz as plantas crescerem", { cresce: 18 }, "fumaca"],
+  jacare: ["peixe", "peixe", 7, "Montaria de rio e combate", { guarda: 14 }],
+  sucuri: ["carne_crua", "carne", 5, "Guarda do rio, prende o inimigo", { guarda: 14, prende: 1 }],
+  peixe_boi: ["capim", "planta", 6, "Montaria de mergulho longo", { carga: 12 }],
+  boto: ["peixe", "peixe", 4, "Montaria mais rápida na água", { radar: ["peixe", 45] }],
+  ariranha: ["peixe", "peixe", 3, "Pesca em família", { bando: 1, colhe: ["agua", ["peixe"], 90] }],
+  pirarucu: ["peixe", "peixe", 3, "Criação: dá peixe", { colhe: [null, ["peixe"], 150] }],
+  poraque: ["peixe", "peixe", 2, "Dá choque em quem ameaça na água", { guarda: 10, prende: 1 }],
+  tracaja: ["frutas", "fruta", 1, "Bota ovo", { colhe: [null, ["ovo"], 260] }],
+  arraia: ["peixe", "peixe", 1, "Armadilha viva no raso", { guarda: 7, colhe: [null, ["veneno"], 420] }],
+  peixe: ["frutas", "fruta", 1, "Criação em tanque: dá peixe", { colhe: [null, ["peixe"], 120] }, "isca"],
+  piranha: ["carne_crua", "carne", 1, "Fosso de defesa", { bando: 1, guarda: 9 }, "isca"],
+  surucucu: ["carne_crua", "carne", 2, "Guarda da base, dá veneno", { guarda: 11, colhe: [null, ["veneno"], 200] }],
+  cascavel: ["carne_crua", "carne", 1, "Alarme com chocalho, dá veneno", { alarme: 28, colhe: [null, ["veneno"], 280] }],
+  jararaca: ["carne_crua", "carne", 1, "Dá veneno", { colhe: [null, ["veneno"], 280] }],
+  coral: ["carne_crua", "carne", 1, "Dá veneno mais depressa", { colhe: [null, ["veneno"], 160] }],
+  tarantula: ["insetos", "inseto", 1, "Dá teia, que vira corda", { colhe: [null, ["corda"], 180] }],
+  sapo: ["insetos", "inseto", 1, "Perto dele o sonífero fica 15% mais forte", { sono: 0.15 }, "fumaca"],
+  tucandeira: ["frutas", "fruta", 1, "Formigueiro de defesa", { guarda: 6 }, "fumaca"],
+  besouro_tita: ["frutas", "fruta", 1, "Aduba: as plantas por perto voltam mais rápido", { cresce: 14 }, "fumaca"],
+  morpho: ["frutas", "fruta", 1, "Ilumina de leve à noite", { luz: 5 }, "fumaca"],
+  morcego_vampiro: ["carne_crua", "carne", 1, "Vigia noturno", { alarme: 40, soNoite: 1 }, "fumaca"],
+  /* só na ilha */
+  caranguejo: ["peixe", "peixe", 1, "Cava barro na areia", { colhe: [null, ["barro"], 80] }],
+  escorpiao: ["insetos", "inseto", 1, "Guarda pequeno, dá veneno", { guarda: 8, colhe: [null, ["veneno"], 240] }],
+  lagarto_fogo: ["carne_crua", "carne", 4, "Guarda de barriga em brasa, ilumina à noite", { guarda: 15, luz: 6 }]
+};
+/* tamanho real: [size novo, fator da altura (perna e tronco)]. Calculado do modelo medido: comprimento e altura no ombro
+ * batem com a tabela do documento, com o personagem de 1,80 m. */
+const DM_TAM = {
+  onca: [2.1, 1], onca_parda: [1.516, 0.788], jaguatirica: [0.992, 0.835], cachorro_vinagre: [0.725, 1.02], lobo_guara: [1.225, 0.977],
+  bufalo: [2.863, 0.8], anta: [2.159, 0.786], cavalo_pantaneiro: [1.903, 1.077], cavalo: [1.812, 1.075], puruca: [1.641, 1.083],
+  cervo_pantanal: [2.14, 0.77], ema: [1.49, 1], tamandua: [1.173, 0.98], tatu_canastra: [1.287, 1.03], veado_mateiro: [1.353, 0.764],
+  capivara: [1.366, 0.805], queixada: [1.313, 0.798], cateto: [1.075, 0.8], jabuti: [0.505, 1], iguana: [1.335, 1], jacuraru: [0.949, 1],
+  paca: [0.798, 0.75], ourico: [0.62, 0.77], cutia: [0.643, 0.72], tatu: [0.611, 0.866], tatu_bola: [0.409, 1.08], quati: [0.72, 1.04],
+  gamba: [0.511, 0.835], macaco_aranha: [0.803, 1], guariba: [0.803, 1], preguica: [0.702, 1], macaco_prego: [0.584, 1], uacari: [0.656, 1],
+  sauim_coleira: [0.322, 1], mico_leao: [0.353, 1], harpia: [1.112, 1], tuiuiu: [1.704, 1], urubu_rei: [0.849, 1], mutum: [0.865, 1],
+  arara: [1.019, 1], arara_azul: [0.996, 1], tucano: [0.504, 1], jacu: [0.792, 1], cigana: [0.737, 1], garca: [1.167, 1], seriema: [0.995, 1],
+  beija_flor: [0.096, 1], jacare: [3.504, 1], sucuri: [4.925, 1], peixe_boi: [3.186, 1], boto: [2.353, 1], ariranha: [1.353, 1],
+  pirarucu: [2.529, 1], poraque: [1.724, 1], tracaja: [0.454, 1], arraia: [0.566, 1], peixe: [0.918, 1], piranha: [0.333, 1],
+  surucucu: [2.473, 1], cascavel: [1.379, 1], jararaca: [1.174, 1], coral: [0.774, 1], tarantula: [0.322, 1], sapo: [0.201, 1],
+  besouro_tita: [0.168, 1], morcego_vampiro: [0.138, 1]
+};
+/* montarias: sela = item; dorso = altura da sela (m); larg = largura do corpo (m); abre = perna do cavaleiro.
+ * golpe/especial: [tipo da animação, nome, dano, alcance, recarga, duração, fôlego, extra] */
+const DM_MONTA = {
+  cavalo_pantaneiro: { sela: "sela", dorso: 1.42, larg: 0.4, walk: 4.6, run: 12, swim: 2.6, jump: 6.6, stam: 130, turn: 2.5, raso: 0.75, golpe: ["coice", "Coice", 22, 1.9, 1.3, 0.6, 10, { volta: 1, kb: 3 }], esp: ["investida", "Arrancada", 18, 1.6, 7, 0.9, 26, { corre: 0.9 }] },
+  cavalo: { sela: "sela", dorso: 1.35, larg: 0.38, walk: 4.5, run: 11, swim: 2.8, jump: 6.4, stam: 120, turn: 2.5, raso: 0.95, golpe: ["coice", "Coice", 20, 1.9, 1.3, 0.6, 10, { volta: 1, kb: 3 }], esp: ["investida", "Arrancada", 16, 1.6, 7, 0.9, 26, { corre: 0.9 }] },
+  puruca: { sela: "sela_leve", dorso: 1.18, larg: 0.36, walk: 3.8, run: 8.6, swim: 2.4, jump: 5.6, stam: 110, turn: 2.8, raso: 1, golpe: ["coice", "Coice", 14, 1.7, 1.2, 0.55, 8, { volta: 1, kb: 2.4 }], esp: ["investida", "Arrancada", 12, 1.5, 7, 0.8, 22, { corre: 0.8 }] },
+  bufalo: { sela: "sela_carga", dorso: 1.32, larg: 0.86, walk: 3, run: 6.8, swim: 4, swimRun: 4.6, jump: 0, stam: 160, turn: 1.8, raso: 0.95, golpe: ["chifrada", "Chifrada", 34, 1.9, 1.5, 0.7, 12, { kb: 4 }], esp: ["investida", "Investida", 55, 2, 9, 1.2, 45, { corre: 1.2, kb: 6 }] },
+  cervo_pantanal: { sela: "sela_leve", dorso: 1.15, larg: 0.41, walk: 4, run: 10, swim: 3.2, jump: 8.6, stam: 105, turn: 2.7, raso: 1, golpe: ["chifrada", "Chifrada", 18, 1.7, 1.1, 0.6, 9, { kb: 2 }], esp: ["investida", "Arrancada", 16, 1.6, 8, 0.8, 26, { corre: 0.8 }] },
+  ema: { sela: "sela_leve", dorso: 1.08, larg: 0.45, walk: 3.8, run: 11.4, swim: 1.6, jump: 4.6, stam: 80, turn: 2.9, raso: 0.7, golpe: ["bicada", "Bicada", 12, 1.5, 0.7, 0.4, 6, { kb: 1 }], esp: ["investida", "Arrancada", 10, 1.4, 6, 1.2, 28, { corre: 1.2 }] },
+  anta: { sela: "sela", dorso: 0.95, larg: 0.65, walk: 3.6, run: 7.8, swim: 4.8, swimRun: 5.8, jump: 0, stam: 115, turn: 2.2, raso: 1, golpe: ["mordida", "Mordida", 18, 1.6, 1.1, 0.55, 8, { kb: 1.5 }], esp: ["investida", "Investida", 28, 1.7, 8, 1, 34, { corre: 1, kb: 4 }] },
+  onca: { sela: "sela_reforcada", dorso: 0.79, larg: 0.5, walk: 3.6, run: 10.2, swim: 3.8, swimRun: 4.6, jump: 7.4, stam: 110, turn: 3, raso: 0.85, golpe: ["patada", "Patada", 32, 1.9, 0.85, 0.55, 9, { kb: 2 }], esp: ["rugido", "Rugido", 0, 20, 14, 1.2, 20, { espanta: 20 }] },
+  jacare: { sela: "sela_reforcada", dorso: 0.53, larg: 0.77, walk: 2.4, run: 4.6, swim: 8, swimRun: 10.5, jump: 0, stam: 120, turn: 1.9, raso: 1, golpe: ["mordida", "Bocada", 42, 2.6, 1.5, 0.7, 13, { kb: 1.5 }], esp: ["rabada", "Rabada", 30, 3, 5, 0.8, 24, { volta: 1, todos: 1, kb: 6 }] },
+  peixe_boi: { sela: "arreio_agua", dorso: 0.45, larg: 0.85, walk: 0.5, run: 0.5, swim: 4.6, swimRun: 6.2, jump: 0, stam: 170, turn: 1.7, agua: 1.3, ar: 4, desce: 1.9, golpe: ["rabada", "Rabada", 22, 2.4, 1.5, 0.7, 10, { volta: 1, kb: 4 }], esp: ["investida", "Empurrão", 26, 2, 8, 1, 30, { corre: 1, kb: 5 }] },
+  boto: { sela: "arreio_agua", dorso: 0.24, larg: 0.47, walk: 0.5, run: 0.5, swim: 8, swimRun: 13, jump: 0, stam: 120, turn: 2.6, agua: 1.2, ar: 2.2, desce: 3, golpe: ["mordida", "Focinhada", 16, 2, 0.9, 0.5, 7, { kb: 2.5 }], esp: ["investida", "Arrancada", 24, 1.9, 7, 0.9, 26, { corre: 0.9, kb: 4 }] }
+};
+/* o boneco media 2,06 m; aqui ele (e os moradores) ficam com 1,80 m. Olhos, tiro e nado do jogo já contavam com 1,80. */
+const DM_ALTURA = 1.8 / 2.06;
+{
+  const b0 = cv2Build;
+  cv2Build = function(ch, look, opts) {
+    const r = b0(ch, look, opts);
+    if (ch.v2 && !ch.dmAlt) {
+      ch.dmAlt = true;
+      ch.root.scale.multiplyScalar(DM_ALTURA);
+    }
+    return r;
+  };
+}
+/* sono máximo = vida + tamanho (antes do tamanho real, para bater com a tabela do documento) */
+const DM_SONO = {};
+const DM_COBRA = (sp) => sp.plan === "serpente" && sp.habitat !== "agua";
+const DM_INSETO = (sp) => sp.plan === "formiga" || sp.plan === "besouro" || sp.plan === "aranha";
+const dmBravo = (sp) => sp.temper === "predador" || sp.temper === "defensivo";
+const dmNome = (a) => mecPlainName(a.sp);
+const dmCardume = (sp) => sp.id === "peixe" || sp.id === "piranha" || sp.plan === "formiga";
+const dmVoa = (sp) => ["ave", "aveGrande", "beijaflor", "borboleta", "morcego"].includes(fv2PlanOf(sp)) && sp.id !== "cigana";
+const dmNada = (sp) => sp.habitat === "agua" && sp.id !== "ariranha";
+{
+  for (const id in DM_ESP) {
+    const sp = SPECIES[id], E = DM_ESP[id];
+    if (!sp) continue;
+    DM_SONO[id] = Math.max(20, Math.round((sp.hp + 8 * sp.size) * (dmBravo(sp) ? 1.1 : 1) / 10) * 10);
+    const food = {}, M = DM_MONTA[id], base = MEC_TAME[id] ?? {};
+    for (const f of DM_DIETA[E[1]]) food[f] = 0.5;
+    food[E[0]] = 1;
+    MEC_TAME[id] = Object.assign({ walk: sp.walk, run: sp.run, swim: sp.habitat === "agua" || sp.habitat === "margem" ? sp.run : 2, jump: 0, stam: 60, turn: 2.4 }, base, { ride: false, prone: false, swimRun: void 0 }, M, { met: "nocaute", food, ride: !!M, fomeInt: 20 });
+    if (M) sp.montaria = true;
+  }
+  /* tamanho real */
+  Object.assign(FV2_LOOK.onca, { p: { L: 0.71, H: 0.19, legH: 0.18, head: [0.19, 0.16, 0.17], tail: { len: 0.32, n: 3, w: 0.05, up: -0.75, curl: 0.35, wag: 0.2, taper: 0.2 } } });
+  for (const id in DM_TAM) if (SPECIES[id]) {
+    SPECIES[id].size = DM_TAM[id][0];
+    (FV2_LOOK[id] ??= {}).dmV = DM_TAM[id][1];
+  }
+  const quad0 = fv2Quad;
+  fv2Quad = function(B, s, P0, L) {
+    const v = L.dmV ?? 1;
+    if (v === 1) return quad0(B, s, P0, L);
+    const P = Object.assign({}, P0, L.p ?? {});
+    return quad0(B, s, Object.assign({}, P, { H: P.H * v, legH: P.legH * v }), Object.assign({}, L, { p: null }));
+  };
+  /* ponto da sela em quem não tinha */
+  for (const pl of ["aveCorredora", "golfinho", "peixeBoi"]) {
+    const f0 = FV2_PLANS[pl];
+    FV2_PLANS[pl] = (B, sp, s, L) => {
+      f0(B, sp, s, L);
+      const M = DM_MONTA[sp.id];
+      if (M) B.point("saddle", "body", 0, M.dorso - (B.meta.bodyY || 0) - (M.agua ? M.dorso * 0.05 : 0), pl === "aveCorredora" ? -0.02 : s * 0.02);
+    };
+  }
+  const sl0 = mecSaddleLocal;
+  mecSaddleLocal = function(sp) {
+    const M = DM_MONTA[sp.id];
+    return M ? { y: M.dorso, z: 0, top: 0 } : sl0(sp);
+  };
+  /* textos que ensinavam a doma antiga */
+  Object.assign(ITEMS.sela, { desc: "Para montar num bicho domado: E nele → Selar. Serve em cavalo e anta." });
+  Object.assign(ITEMS.capim, { desc: "Comida de cervo, veado, capivara e peixe-boi. Búfalo, anta e cavalo também aceitam." });
+  Object.assign(ITEMS.milho, { desc: "Da roça da vila. Comida preferida de cavalos, pôneis, búfalos, queixadas e mutuns." });
+  Object.assign(ITEMS.rapadura, { desc: "Doce de cana feito na fogueira (3 canas). Cavalos aceitam e o beija-flor adora." });
+  Object.assign(ITEMS.cabresto, { desc: "Do tempo em que se domava cavalo no rodeio. Hoje a doma é com sono: dardo, flecha ou cartucho." });
+  const ic = RECIPES.findIndex((r) => r.out === "cabresto");
+  if (ic >= 0) RECIPES.splice(ic, 1);
+}
+const DM_DICAS = {
+  near_nocaute: "Todo bicho pode ser domado. 1) Faça dormir com dardo sonífero (zarabatana) ou flecha sonífera. 2) Aperte E para deixar comida. 3) Se o sono estiver acabando, mais um dardo. Aparece a barra roxa (sono) e a verde (confiança).",
+  cav_near: "Cavalos e pôneis andam em manada e são ariscos. Agache (Ctrl), chegue devagar e acerte dardos soníferos: a manada dispara, mas quem levou dardo vai ficando lento até dormir.",
+  cav_bolt: "Assustou! Correr, chegar de frente ou levar carne crua espanta a manada. Agachado e parado, o alerta baixa.",
+  cav_vindo: null, cav_bare: null, cav_halter: null, cav_rodeo: null, cav_tamed: null, craft_cabresto: null, needclub: null, knock: null, ko: null,
+  menu: "Menu do bicho: use as teclas 1 a 9 ou toque na linha. E monta (com sela) ou fecha.",
+  tamed: "Bicho domado! E nele dá ordens (seguir, ficar, vaguear e postura) e mostra para que ele serve. Dê comida de vez em quando.",
+  craft_sela: "Sela de couro: serve em cavalo e anta. E no bicho domado → Selar. Depois E de novo para montar.",
+  craft_capim: "Feixe de capim: comida de cervo, veado, capivara e peixe-boi. Use para domar e para alimentar.",
+  ride: "Montado: W/S acelera e freia, A/D vira, Shift corre (gasta o fôlego dele), Espaço pula (quem pula). Clique ataca com o golpe do bicho e o botão direito usa o especial. E desce. Suas armas ficam guardadas."
+};
+const DM_TIRO = { sono: false }; // verdadeiro enquanto uma munição de sono acerta: ela não conta como pancada
+/** Estado do ramo na partida. */
+function dmDe(g) {
+  return g.dm ??= { pronto: false, tH: 0, tR: 0, tC: 0, pontos: [], barras: [], fumaca: [], medoT: 0, aviso: 0, el: null };
+}
+function dmSemMunicao(g, a) {
+  const E = DM_ESP[a.sp.id], modo = E[5];
+  return modo === "fumaca" ? "É pequeno demais para dardo. Jogue uma fumaça de sono perto dele." : modo === "isca" ? "Cardume adormece com isca de sono: jogue na água perto dele." : `Precisa dormir primeiro: uns ${Math.ceil(DM_SONO[a.sp.id] / 20)} dardos soníferos com a zarabatana${DM_SONO[a.sp.id] >= 60 ? `, ou ${Math.ceil(DM_SONO[a.sp.id] / 35)} flechas soníferas` : ""}.`;
+}
+/* ---------------- sono ---------------- */
+/** Estado de doma do bicho. Cardume e formigueiro dividem o mesmo (dormem e são domados juntos). */
+function dmTm(a, w) {
+  if (a.tm) return a.tm;
+  const t = a.tm = { prog: 0, fomeT: 0, torpor: 0, ko: false, eff: 1, temper: 0, tries: 0, farT: 0, espera: 0, prato: [], dono: a };
+  if (dmCardume(a.sp) && a.group >= 0) {
+    for (const b of w.animals) if (b.group === a.group && b.sp === a.sp && b.hp > 0 && !b.pet && !b.dmLider) b.tm = t;
+  }
+  return t;
+}
+/** Entrada única do sono. tipo: dardo, flecha, cartucho, fumaca, isca, tacape. */
+function dmSono(a, quanto, tipo, g) {
+  const S = DM_SONO[a?.sp?.id], sys = g?.mec;
+  if (!S || !sys || a.hp <= 0 || a.pet || a.dmLider || !(quanto > 0)) return;
+  const modo = DM_ESP[a.sp.id][5], k = /fumaca/.test(tipo) ? "fumaca" : /isca/.test(tipo) ? "isca" : "tiro";
+  if (modo && modo !== k) {
+    sys.tip("dm_modo_" + modo, dmSemMunicao(g, a));
+    return;
+  }
+  const d = dmDe(g), T = dmTm(a, g.world);
+  if (d.sapo) quanto *= 1.15;
+  T.torpor = Math.min(S * 1.15, T.torpor + quanto);
+  T.espera = 2.6;
+  sys.setFocus(a);
+  sys.float(a.x, a.y + a.sp.size * 0.5 + 0.9, a.z, T.ko ? "Sono reforçado" : `Sono ${Math.min(100, Math.round(T.torpor / S * 100))}%`, "#c9b0ff");
+  if (T.ko) return;
+  if (T.torpor >= S - 0.01) dmDorme(a, T, g);
+  else dmReage(a, g, k === "tiro" ? 1 : 0.3);
+}
+RAMOS.on("sono", dmSono);
+function dmReage(a, g, k) {
+  const w = g.world, bravo = dmBravo(a.sp);
+  const um = (b, t) => {
+    if (b.hp <= 0 || b.pet || b.tm?.ko) return;
+    b.alertT = Math.max(b.alertT, t);
+    if (bravo && k === 1) {
+      b.aggro = true;
+      b.provokeT = Math.max(b.provokeT ?? 0, t);
+    }
+    if (b.state === "pousado" && b.sp.habitat === "ceu") b.timer = 0;
+  };
+  if (cavIs(a)) g.mec.cavBolt(a, true);
+  um(a, 12 * k);
+  if (a.group >= 0) for (const b of w.animals) if (b.group === a.group && b !== a && Math.abs(b.x - a.x) < 30 && Math.abs(b.z - a.z) < 30) um(b, 10 * k);
+}
+function dmDorme(a, T, g) {
+  T.ko = true;
+  T.fomeT = 3;
+  for (const b of g.world.animals) if (b.tm === T) {
+    b.aggro = false;
+    b.windT = b.provokeT = b.alertT = b.stunT = 0;
+    b.poisonT = 0;
+    b.perch = b.wp = null;
+    b.state = "desacordado";
+    b.speed = 0;
+  }
+  /* os seus bichos param de atacar quem dormiu */
+  if (g.mec.threat?.a.tm === T) g.mec.threat = null;
+  for (const q of g.mec.pets) if (q.pet?.target?.tm === T) q.pet.target = null;
+  if (Math.hypot(a.x - g.player.x, a.z - g.player.z) > 60) return;
+  Sfx.tone(420, 150, 0.7, "sine", 0.09);
+  g.mec.toast(`${dmNome(a)} dormiu! Aperte E para deixar ${DM_ESP[a.sp.id][0] === "peixe" ? "peixe" : ITEMS[DM_ESP[a.sp.id][0]].name.toLowerCase()}.`, "g");
+  g.mec.tip("dm_dormiu", "A barra roxa é o sono: se zerar, ele acorda bravo e a confiança se perde. Mais um dardo segura o sono sem atrapalhar. A verde é a confiança: ele come uma porção a cada 20 segundos.");
+}
+function dmAcorda(a, T, g) {
+  const w = g.world, perto = Math.hypot(a.x - g.player.x, a.z - g.player.z) < 40;
+  if (perto && T.prato.length) {
+    for (const id of T.prato) g.player.inv.add(id, 1);
+    g.mec.toast("Você recolheu a comida que sobrou.");
+  }
+  for (const b of w.animals) if (b.tm === T) {
+    b.tm = null;
+    b.alertT = 10;
+    if (dmBravo(b.sp)) {
+      b.aggro = true;
+      b.provokeT = 12;
+    }
+  }
+  if (perto) g.mec.toast(`${dmNome(a)} acordou ${dmBravo(a.sp) ? "furios" : "assustad"}${mecArt(a.sp)}!`, "b");
+}
+function dmComidas(a) {
+  const E = DM_ESP[a.sp.id], n = (id) => id === "peixe" ? "peixe" : ITEMS[id].name.toLowerCase();
+  const o = DM_DIETA[E[1]].filter((f) => f !== E[0] && ITEMS[f]).map(n);
+  return n(E[0]) + (o.length ? ` (também aceita ${o.join(", ")}, que vale meia porção)` : "");
+}
+/** Bicho dormindo: sono cai, come do prato, cai devagar ou boia. */
+function dmDormindo(a, T, dt, w, g) {
+  a.cd -= dt;
+  a.alertT = a.windT = a.speed = 0;
+  a.aggro = false;
+  a.state = "desacordado";
+  const hf = w.hf, H = hf.H(a.x, a.z), wat = hf.cfg.water, naAgua = wat - H > 0.35;
+  a.inWater = naAgua;
+  const ty = naAgua ? Math.max(H, wat - Math.min(0.35, a.sp.size * 0.09)) : H;
+  if (a.y > ty) a.y = Math.max(ty, a.y - (a.y - ty > 1.5 ? 3.6 : 1.6) * dt);
+  else a.y = Math.min(ty, a.y + 0.9 * dt);
+  if (T.dono !== a) {
+    if (T.dono.hp <= 0 || T.dono.tm !== T) T.dono = a;
+    return;
+  }
+  T.torpor -= 1.35 * dt;
+  if (T.prato.length) {
+    T.fomeT -= dt;
+    if (T.fomeT <= 0) {
+      const id = T.prato.shift(), m = mecFoodMult(MEC_TAME[a.sp.id], id), S = g.mec;
+      T.prog = Math.min(100, T.prog + 100 / DM_ESP[a.sp.id][2] * m);
+      T.fomeT = 20;
+      S.hearts(a, 1);
+      S.float(a.x, a.y + a.sp.size * 0.3 + 0.9, a.z, `Confiança ${Math.round(T.prog)}%`, "#b8f07a");
+      if (T.prog >= 99.5) {
+        S.tameDone(a);
+        return;
+      }
+    }
+  }
+  if (T.torpor <= 0) dmAcorda(a, T, g);
+}
+/** E no bicho dormindo: deixa no prato só o que falta para completar a confiança. */
+function dmAlimenta(sys, a) {
+  const T = a.tm, R = MEC_TAME[a.sp.id], um = 100 / DM_ESP[a.sp.id][2], inv = sys.p.inv;
+  sys.setFocus(a);
+  if (sys.pets.length >= DM_MAX) return sys.toast(`Você já cuida de ${DM_MAX} bichos, o máximo. Solte um na natureza (E nele) para domar outro.`, "b");
+  let falta = 99.5 - T.prog, n = 0, ult = null;
+  for (const id of T.prato) falta -= mecFoodMult(R, id) * um;
+  if (falta <= 0) return sys.toast(`Já tem comida que chega. Só não deixe ${mecArt(a.sp)} ${dmNome(a).toLowerCase()} acordar.`);
+  while (falta > 0) {
+    const id = n === 0 && sys.heldFood(a) || sys.bestFood(a);
+    if (!id || !inv.remove(id, 1)) break;
+    T.prato.push(id);
+    falta -= mecFoodMult(R, id) * um;
+    n++;
+    ult = id;
+  }
+  if (!n) return sys.toast(`${dmNome(a)} come ${dmComidas(a)}.`, "b");
+  sys.p.syncHeld();
+  sys.eatAnim(a);
+  a.state = "desacordado";
+  sys.toast(falta > 0 ? `Deixou ${n} porç${n > 1 ? "ões" : "ão"}. Ainda falta comida para domar.` : `Deixou ${n} porç${n > 1 ? "ões" : "ão"}. Agora é segurar o sono até a confiança encher.`, falta > 0 ? "" : "g");
+  void ult;
+}
+/* ---------------- extensões do MecSys ---------------- */
+{
+  const M = MecSys.prototype;
+  const W = (name, fn) => {
+    const f0 = M[name];
+    M[name] = function(...args) {
+      return fn.call(this, f0, ...args);
+    };
+  };
+  const u0 = updateAnimal;
+  updateAnimal = function(a, dt, hour, w) {
+    const t = a.tm;
+    if (a.hp <= 0 || a.pet || a.dmLider || t?.ko) return u0(a, dt, hour, w);
+    if (a.dmMedo > 0) {
+      /* espantado (rugido, ronco do guariba, cheiro) */
+      a.dmMedo -= dt;
+      a.cd -= dt;
+      a.aggro = false;
+      a.windT = 0;
+      a.state = "fugindo";
+      const dx = a.x - a.dmMx, dz = a.z - a.dmMz, l = Math.hypot(dx, dz) || 1;
+      move(a, a.x + dx / l * 10, a.z + dz / l * 10, a.sp.run, dt, w, a.sp.habitat !== "floresta");
+      a.y = Math.max(w.hf.H(a.x, a.z), w.hf.cfg.water - 0.35);
+      if (a.dmMedo <= 0) {
+        a.homeX = a.x;
+        a.homeZ = a.z;
+        a.wp = null;
+      }
+      return;
+    }
+    if (!t || !(t.torpor > 0)) return u0(a, dt, hour, w);
+    /* sonolento: vai ficando lento */
+    const ox = a.x, oz = a.z, S = DM_SONO[a.sp.id] ?? 100;
+    if (t.dono === a || t.dono?.hp <= 0) {
+      t.dono = a;
+      if (t.espera > 0) t.espera -= dt;
+      else t.torpor = Math.max(0, t.torpor - 4 * dt);
+    }
+    const antes = t.torpor;
+    u0(a, dt, hour, w);
+    if (a.tm === t) t.torpor = antes;
+    const f = 1 - 0.6 * Math.min(1, t.torpor / S);
+    a.x = ox + (a.x - ox) * f;
+    a.z = oz + (a.z - oz) * f;
+  };
+  W("aiHook", function(f0, a, dt, hour, w) {
+    if (a.dmLider) {
+      dmSegueBando(a, dt, w);
+      return true;
+    }
+    if (!a.pet && a.tm?.ko) {
+      dmDormindo(a, a.tm, dt, w, this.g);
+      return true;
+    }
+    const r = f0.call(this, a, dt, hour, w);
+    if (a.cav) a.cav.conf = 0; // doma antiga dos cavalos desligada
+    return r;
+  });
+  W("onPlayerDamage", function(f0, a, dmg, o) {
+    if (a.pet || a.dmLider || this.mount && this.mount.a === a) return false;
+    if (!DM_SONO[a.sp.id] || o.dot || DM_TIRO.sono) return;
+    const t = a.tm;
+    if (cavIs(a) && !t?.ko) this.cavBolt(a, true);
+    if (o.weapon === "porrete" && !DM_ESP[a.sp.id][5]) {
+      const T = dmTm(a, this.w);
+      T.eff = Math.max(0.2, T.eff - 0.05);
+      dmSono(a, dmg * (a.sp.id === "jacare" ? 1.15 : 0.6), "tacape", this.g);
+      return Math.max(1, Math.round(dmg * 0.25));
+    }
+    if (t?.ko) {
+      t.eff = Math.max(0.2, t.eff - 0.1);
+      this.toast(`Bater em bicho dormindo estraga a doma: qualidade ${Math.round(t.eff * 100)}%`, "b");
+    }
+  });
+  W("interact", function(f0, a) {
+    if (a.pet) return f0.call(this, a);
+    if (!DM_ESP[a.sp.id]) return false;
+    if (a.tm?.ko) dmAlimenta(this, a);
+    else if (!(this.dmFala > 0)) {
+      this.dmFala = 2.5;
+      this.toast(`${dmNome(a)}: ${dmSemMunicao(this.g, a)}`);
+    }
+    return true;
+  });
+  W("prompt", function(f0, t) {
+    const k = "<kbd>E</kbd>", mut = (s) => `<span style="color:var(--mut)">${s}</span>`, m = this.mount;
+    if (m && !m.bravo) {
+      const T = m.T;
+      return `${k}Descer ${mut(`· <kbd>Clique</kbd> ${esc(T.golpe?.[1] ?? "")} · <kbd>Botão dir.</kbd> ${esc(T.esp?.[1] ?? "")}${T.agua ? " · Ctrl mergulha · Espaço sobe" : T.jump ? " · Espaço pula" : ""}`)}`;
+    }
+    const a = t && t.kind === "animal" && t.a.hp > 0 ? t.a : null;
+    if (a && !a.pet && DM_ESP[a.sp.id]) {
+      const T = a.tm;
+      if (!T?.ko) return a.dmLider ? "" : null;
+      const f = this.heldFood(a) || this.bestFood(a);
+      if (T.prato.length) return `${mut(`${esc(dmNome(a))} está comendo · confiança ${Math.round(T.prog)}% · ${T.prato.length} porç${T.prato.length > 1 ? "ões" : "ão"} no prato`)}`;
+      return f ? `${k}Dar ${esc(ITEMS[f].name.toLowerCase())} ${mut(`· confiança ${Math.round(T.prog)}%`)}` : `<span class="bad">Precisa de ${esc(DM_ESP[a.sp.id][0] === "peixe" ? "peixe" : ITEMS[DM_ESP[a.sp.id][0]].name.toLowerCase())}</span> ${mut(`· confiança ${Math.round(T.prog)}%`)}`;
+    }
+    return f0.call(this, t);
+  });
+  W("tip", function(f0, id, text) {
+    const k = /^near_(cavalo|puruca)/.test(id) ? "cav_near" : id;
+    if (k in DM_DICAS) {
+      if (DM_DICAS[k] === null) return;
+      return this.g.tip("mec_dm_" + k, DM_DICAS[k]);
+    }
+    return f0.call(this, id, text);
+  });
+  W("tameDone", function(f0, a) {
+    if (this.pets.length >= DM_MAX) return this.toast(`Você já cuida de ${DM_MAX} bichos, o máximo.`, "b");
+    const T = a.tm, cv = cavIs(a) ? this.cavTraits(a) : null;
+    for (const b of this.w.animals) if (T && b !== a && b.tm === T) {
+      b.tm = null;
+      b.dmLider = a;
+      b.dm = 1; // a ilha não recolhe bicho marcado
+    }
+    f0.call(this, a);
+    if (!a.pet) return;
+    if (cv) {
+      a.pet.cav = { t: cv.temper, v: cv.vel, e: cv.est, s: cv.salto, f: cv.fav, st: cv.stallion ? 1 : 0 };
+      a.cav = null;
+    }
+    a.homeX = a.x;
+    a.homeZ = a.z;
+    dmBolsa(a);
+    this.toast(`${a.pet.name}: ${DM_ESP[a.sp.id][3]}.`);
+    RAMOS.emit("domou", a, this.g);
+    this.g.save();
+  });
+  /* menu: sela certa para cada um, para que serve e a bolsa */
+  W("menuItems", function(f0, a) {
+    const L = f0.call(this, a), T = this.T(a), P = a.pet;
+    if (T?.ride) {
+      const nm = ITEMS[T.sela].name.toLowerCase(), tem = this.p.inv.count(T.sela) > 0;
+      L[0] = ["1", P.sela ? "Montar" : tem ? `Selar (usa ${nm})` : `Falta ${nm} para montar`, !P.sela && !tem];
+    } else L[0] = ["1", "Não dá para montar", true];
+    if (P.bolsa) {
+      const n = P.bolsa.slots.reduce((s, x) => s + (x ? x.qty : 0), 0);
+      L.push(["9", `Abrir a bolsa ${n ? `(${n} ${n > 1 ? "itens" : "item"})` : "(vazia)"}`, false]);
+    }
+    return L;
+  });
+  W("renderMenu", function(f0) {
+    f0.call(this);
+    const m = this.menu, e = this.menuEl;
+    if (!m || m.rename || !m.a.pet || e._dm === e._h && e.querySelector(".dm-serve")) return;
+    e._dm = e._h;
+    const ft = e.querySelector(".ft"), P = m.a.pet, T = this.T(m.a);
+    if (ft) ft.innerHTML = `<kbd>E</kbd> ${T?.ride && P.sela ? "montar" : "fechar"} · <kbd>Esc</kbd> fechar`;
+    e.querySelector(".s")?.insertAdjacentHTML("afterend", `<div class="dm-serve">${esc(DM_ESP[m.a.sp.id]?.[3] ?? "")}</div>`);
+  });
+  W("cavAttrHtml", function(f0, a) {
+    return f0.call(this, a).replace("Sem sela: só ao passo e sem armas", "Coloque a sela para montar");
+  });
+  W("menuKey", function(f0, k) {
+    const m = this.menu;
+    if (!m || m.rename) return;
+    const a = m.a, P = a.pet, T = this.T(a);
+    if (P && k === "9") {
+      if (!P.bolsa) return;
+      this.closeMenu();
+      dmAbreBolsa(this.g, a);
+      return;
+    }
+    if (P && (k === "1" || k === "E")) {
+      if (!T?.ride || !P.sela && k === "E") return this.closeMenu();
+      if (!P.sela) {
+        if (!this.p.inv.remove(T.sela, 1)) return this.toast(`Falta ${ITEMS[T.sela].name.toLowerCase()}.`, "b");
+        P.sela = true;
+        this.p.syncHeld();
+        this.toast(`${P.name} está selad${mecArt(a.sp)}. Aperte 1 ou E para montar.`, "g");
+        return this.renderMenu();
+      }
+      this.closeMenu();
+      this.startRide(a, false);
+      return;
+    }
+    if (k === "8" && m.confirm && P?.bolsa) for (const s of P.bolsa.slots) if (s) this.p.inv.add(s.id, s.qty);
+    const r = f0.call(this, k);
+    if (P && !a.pet) for (const b of this.w.animals) if (b.dmLider === a) b.dmLider = null;
+    return r;
+  });
+  W("pre", function(f0, dt) {
+    const P = this.g.input.pressed;
+    if (this.dmFala > 0) this.dmFala -= dt;
+    if (this.menu && !this.menu.rename && P.has("Digit9")) {
+      P.delete("Digit9");
+      this.menuKey("9");
+    }
+    if (this.mount?.T.agua) {
+      P.delete("ControlLeft");
+      P.delete("ControlRight");
+    }
+    f0.call(this, dt);
+  });
+  W("startRide", function(f0, a, bravo) {
+    const T = this.T(a), p = this.p;
+    if (bravo || !a.pet?.sela) return;
+    const nad = p.swimming;
+    if (T.agua || T.swim >= 4) p.swimming = false;
+    f0.call(this, a, false);
+    if (!this.mount) p.swimming = nad;
+    else p.char.setHeld(p.heldItem === "tocha" ? "tocha" : null);
+  });
+  W("dismount", function(f0, quiet, thrown) {
+    const m = this.mount;
+    f0.call(this, quiet, thrown);
+    if (!m) return;
+    const p = this.p, hf = this.w.hf;
+    if (hf.waterDepth(p.x, p.z) > 1.15) {
+      p.swimming = true;
+      p.y = hf.cfg.water - 0.9;
+      p.vy = 0;
+    }
+    p.syncHeld();
+  });
+  W("ride", function(f0, p, dt, mv, sprint, jump, cy, fp, dive) {
+    const m = this.mount;
+    if (!m || m.bravo) return f0.call(this, p, dt, mv, sprint, jump, cy, fp, dive);
+    const a = m.a, T = m.T, hf = this.w.hf;
+    if (m.dmInv > 0) {
+      m.dmInv -= dt;
+      mv = { x: mv.x * 0.4, z: 1 };
+      sprint = true;
+      m.v = Math.max(m.v, (T.agua || m.swim ? T.swimRun ?? T.swim : T.run) * 1.3);
+    }
+    if (T.agua) {
+      const s = m.v < -0.05 || mv.z < 0 && m.v < 0.3 ? -1 : 1, d = a.sp.size * 0.45 + 0.3;
+      if (hf.waterDepth(a.x + Math.sin(a.face) * d * s, a.z + Math.cos(a.face) * d * s) < T.agua) {
+        m.v = 0;
+        if (mv.z * s > 0) mv = { x: mv.x, z: 0 };
+      }
+      jump = false;
+    }
+    const r = f0.call(this, p, dt, mv, sprint, jump && !T.agua, cy, fp, false);
+    if (this.mount !== m) return r;
+    const inp = this.g.input;
+    if (p.char.dmAlt) {
+      /* quadril mais baixo com 1,80 m: sobe o cavaleiro até sentar na sela */
+      const h = 0.92 * (1 - DM_ALTURA) - 0.03;
+      p.y += h;
+      p.pos.y += h;
+      p.char.root.position.y += h;
+    }
+    if (T.agua) {
+      const top = hf.cfg.water - a.sp.size * 0.1, fundo = Math.min(top, hf.H(a.x, a.z) + 0.45);
+      m.dmY ??= top;
+      m.dmY = clamp(m.dmY + (dive ? -T.desce : inp.down("Space") ? T.desce * 1.2 : 0) * dt, fundo, top);
+      const dy = m.dmY - a.y, rg = this.g.fauna.rigs.get(a);
+      a.y = m.dmY;
+      if (rg) rg.root.position.y += dy;
+      p.y += dy;
+      p.pos.y += dy;
+      p.char.root.position.y += dy;
+      p.underwater = p.y + 1.5 < hf.cfg.water;
+      if (p.underwater) p.stats.folego = Math.min(100, p.stats.folego + 6.5 * dt * (1 - 1 / T.ar));
+    } else if (!m.swim && T.raso < 1 && hf.waterDepth(a.x, a.z) > 0.2) m.v = Math.min(m.v, T.run * T.raso * 0.7);
+    return r;
+  });
+  W("riderPose", function(f0, ch, m) {
+    f0.call(this, ch, m);
+    const T = m.T;
+    if (!ch.v2 || !ch.hip || !T.larg) return;
+    const z = 0.2 + Math.min(1, T.larg) * 0.85, baixo = T.dorso < 0.6;
+    ch.hip[0].rotation.z = -z;
+    ch.hip[1].rotation.z = z;
+    ch.hip[0].rotation.x = ch.hip[1].rotation.x = baixo ? -1.5 : -1.05;
+    ch.kn[0].rotation.x = ch.kn[1].rotation.x = baixo ? 1.75 : 1.25;
+  });
+  const SELAS = {};
+  const geoSela = (t) => SELAS[t] ??= mecBoxes(t === "arreio_agua" ? [[1.04, 0.05, 0.16, 0, 0.02, 0.2, 4161418], [1.04, 0.05, 0.16, 0, 0.02, -0.2, 4161418], [0.5, 0.07, 0.5, 0, 0.03, 0, 2906741], [0.5, 0.1, 0.07, 0, 0.1, 0.24, 14727242]] : t === "sela_leve" ? [[0.8, 0.04, 0.5, 0, 0.02, 0, 11893066], [0.44, 0.08, 0.42, 0, 0.07, 0, 9063472], [0.36, 0.1, 0.06, 0, 0.12, -0.2, 7359534], [0.05, 0.42, 0.06, 0.5, -0.16, 0, 14205050], [0.05, 0.42, 0.06, -0.5, -0.16, 0, 14205050]] : [
+    [1.04, 0.05, 0.72, 0, 0.02, 0, t === "sela_reforcada" ? 4866632 : 11546666], [0.46, 0.1, 0.5, 0, 0.09, 0, t === "sela_reforcada" ? 6969936 : 8014374],
+    [0.42, 0.12, 0.08, 0, 0.15, 0.24, 6044190], [0.42, 0.1, 0.08, 0, 0.14, -0.24, 6044190], [0.05, 0.42, 0.07, 0.53, -0.18, 0, 14205050], [0.05, 0.42, 0.07, -0.53, -0.18, 0, 14205050],
+    ...t === "sela_carga" ? [[0.24, 0.34, 0.5, 0.6, -0.16, -0.5, 11043410], [0.24, 0.34, 0.5, -0.6, -0.16, -0.5, 11043410], [0.8, 0.18, 0.2, 0, 0.1, -0.5, 14205050]] : [],
+    ...t === "sela_reforcada" ? [[0.06, 0.26, 0.4, 0.54, -0.12, 0.2, 10134440], [0.06, 0.26, 0.4, -0.54, -0.12, 0.2, 10134440]] : []
+  ]);
+  W("updateSaddles", function(f0) {
+    f0.call(this);
+    for (const [a, e] of this.saddles) {
+      const M2 = DM_MONTA[a.sp.id];
+      if (!M2 || !e.rig || e.dmRig === e.rig) continue;
+      e.dmRig = e.rig;
+      e.mesh.geometry = geoSela(M2.sela);
+      e.mesh.scale.set(M2.larg, 0.75, 0.85);
+    }
+  });
+  W("petBite", function(f0, a, t) {
+    const H = DM_ESP[a.sp.id]?.[4], P = a.pet, e0 = P.eff;
+    if (H?.bando) {
+      let n = 0;
+      for (const b of this.pets) if (b !== a && b.sp === a.sp && Math.abs(b.x - a.x) < 14 && Math.abs(b.z - a.z) < 14) n++;
+      P.eff = e0 + Math.min(5, n) * 1.1;
+    }
+    f0.call(this, a, t);
+    P.eff = e0;
+    if (t.hp <= 0) return;
+    const C = this.g.combat;
+    if (a.sp.veneno) {
+      t.poisonT = 6;
+      t.poisonDps = 2.5;
+      t.poisonAcc ??= 0;
+      C.fx.add(t);
+    }
+    if (H?.prende) {
+      t.stunT = Math.max(t.stunT ?? 0, 0.9);
+      C.fx.add(t);
+    }
+  });
+  W("petAI", function(f0, a, dt, w) {
+    const sp = a.sp, P = a.pet;
+    if (dmNada(sp)) return dmPetAgua(this, a, dt, w);
+    if (dmVoa(sp)) return dmPetVoa(this, a, dt, w);
+    if (sp.plan === "formiga") {
+      const alvo = P.mode === "seguir" ? w : null, x = alvo ? w.px : P.hx, z = alvo ? w.pz : P.hz, d = Math.hypot(x - a.homeX, z - a.homeZ);
+      if (d > (alvo ? 4 : 0.5)) {
+        const v = Math.min(d, 2.4 * dt) / d;
+        a.homeX += (x - a.homeX) * v;
+        a.homeZ += (z - a.homeZ) * v;
+      }
+      if (d > 45) a.homeX = x, a.homeZ = z;
+      a.cd -= dt;
+      return ants(a, dt, w, 999);
+    }
+    if (DM_ESP[sp.id]?.[4].ombro && P.mode === "seguir" && !P.target) {
+      const p = this.p, d = Math.hypot(a.x - w.px, a.z - w.pz);
+      if (d < 2.6 && !p.swimming && !this.mount) {
+        /* no ombro */
+        const f = p.face, s = this.pets.indexOf(a) % 2 ? 1 : -1;
+        a.x = p.x + Math.cos(f) * 0.27 * s;
+        a.z = p.z - Math.sin(f) * 0.27 * s;
+        a.y = p.y + (p.char.crouching ? 1.05 : 1.4) - (sp.plan === "preguica" ? 0.25 : 0);
+        a.face = f;
+        a.speed = 0;
+        a.state = "parado";
+        a.cd -= dt;
+        P.stam ??= 60;
+        return;
+      }
+    }
+    f0.call(this, a, dt, w);
+    if (sp.plan === "serpente") a.y = Math.max(w.hf.H(a.x, a.z), w.hf.cfg.water - 0.1);
+  });
+}
+/** Resto do cardume ou formigueiro domado: anda com o líder. */
+function dmSegueBando(a, dt, w) {
+  const L = a.dmLider;
+  if (!L.pet || L.hp <= 0) {
+    a.dmLider = a.dm = null;
+    return;
+  }
+  a.cd -= dt;
+  a.aggro = false;
+  a.alertT = 0;
+  if (a.sp.plan === "formiga") {
+    a.homeX = L.homeX;
+    a.homeZ = L.homeZ;
+    return ants(a, dt, w, 999);
+  }
+  if (Math.hypot(a.x - L.x, a.z - L.z) > 40) {
+    a.x = L.x;
+    a.z = L.z;
+  }
+  a.homeX = L.x;
+  a.homeZ = L.z;
+  a.wp = [L.x + Math.sin(a.id * 2.4) * 1.6, L.z + Math.cos(a.id * 2.4) * 1.6];
+  swim(a, dt, w, 999);
+}
+/** Alvo do bicho domado que nada ou voa: quem ameaça o dono ou o que ele já escolheu. */
+function dmAlvo(sys, a, raio, agua) {
+  const P = a.pet, w = sys.w, ok = (t) => t && t.hp > 0 && !t.pet && !t.dmLider && Math.hypot(t.x - a.x, t.z - a.z) < raio && (!agua || w.hf.waterDepth(t.x, t.z) > 0.3);
+  if (P.stance === "passivo") return P.target = null;
+  if (!ok(P.target)) P.target = ok(sys.threat?.a) ? sys.threat.a : ok(a.petHurtBy) ? a.petHurtBy : null;
+  a.petHurtBy = null;
+  return P.target;
+}
+function dmPetAgua(sys, a, dt, w) {
+  const P = a.pet, sp = a.sp, hf = w.hf, t = dmAlvo(sys, a, 20, true), min = Math.min(sp.minDepth || 0.6, 1) * 0.7;
+  a.cd -= dt;
+  a.alertT = 0;
+  a.inWater = true;
+  if (a.hp < sys.petMaxHp(a)) a.hp += 0.4 * dt;
+  P.stam = Math.min(sys.T(a).stam, (P.stam ?? 60) + 6 * dt);
+  let gx = P.hx, gz = P.hz, perto = 1.5, v = sp.walk;
+  if (t) {
+    gx = t.x;
+    gz = t.z;
+    perto = 1.2 + (sp.size + t.sp.size) * 0.25;
+    v = sp.run;
+  } else if (P.mode === "seguir") {
+    const d = Math.hypot(w.px - a.x, w.pz - a.z);
+    gx = w.px;
+    gz = w.pz;
+    perto = 2.5 + sp.size * 0.5;
+    v = d > 9 ? sp.run * 1.3 : sp.walk * 1.5;
+    if (d > 50) {
+      const n = nearestWater(hf, w.px, w.pz, 26);
+      if (n) {
+        a.x = n[0];
+        a.z = n[1];
+      }
+    }
+  } else if (P.mode === "vaguear") {
+    a.homeX = P.hx;
+    a.homeZ = P.hz;
+    swim(a, dt, w, 999);
+    return;
+  }
+  const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
+  a.state = t ? "atacando" : "nadando";
+  a.speed = 0;
+  if (d > perto) {
+    const ang = Math.atan2(dx, dz), s = Math.min(d, v * dt);
+    for (const o of [0, 0.7, -0.7, 1.3, -1.3]) {
+      const nx = a.x + Math.sin(ang + o) * s, nz = a.z + Math.cos(ang + o) * s;
+      if (hf.waterDepth(nx, nz) < min) continue;
+      a.x = nx;
+      a.z = nz;
+      a.face = lerpAngle(a.face, ang + o, Math.min(1, dt * 4));
+      a.speed = v;
+      break;
+    }
+  } else if (t) {
+    a.face = lerpAngle(a.face, Math.atan2(dx, dz), Math.min(1, dt * 8));
+    if (a.cd <= 0) {
+      a.cd = 1.2;
+      sys.petBite(a, t);
+    }
+  }
+  const ty = hf.cfg.water - Math.min(Math.max(0.12, sp.size * 0.12), hf.waterDepth(a.x, a.z) * 0.6);
+  a.y += (ty - a.y) * Math.min(1, dt * 2);
+}
+function dmPetVoa(sys, a, dt, w) {
+  const P = a.pet, sp = a.sp, hf = w.hf, t = dmAlvo(sys, a, 24, false);
+  a.cd -= dt;
+  a.alertT = 0;
+  if (a.hp < sys.petMaxHp(a)) a.hp += 0.4 * dt;
+  const chao = Math.max(hf.H(a.x, a.z), hf.cfg.water), seg = P.mode === "seguir", sempre = ["beijaflor", "borboleta", "morcego"].includes(fv2PlanOf(sp));
+  let gx = seg ? w.px : P.hx, gz = seg ? w.pz : P.hz, perto = seg ? 2.4 : 0.8, v = Math.max(4, sp.walk);
+  if (P.mode === "vaguear") {
+    a.phase += dt * 0.35;
+    gx += Math.cos(a.phase) * 9;
+    gz += Math.sin(a.phase) * 9;
+  }
+  if (t) {
+    gx = t.x;
+    gz = t.z;
+    perto = 1 + (sp.size + t.sp.size) * 0.25;
+    v = Math.max(7, sp.run);
+  }
+  if (seg && !t && Math.hypot(gx - a.x, gz - a.z) > 60) {
+    a.x = gx + 3;
+    a.z = gz + 3;
+  }
+  const dx = gx - a.x, dz = gz - a.z, d = Math.hypot(dx, dz);
+  if (seg && d > 14) v = Math.max(v, 11);
+  if (d > perto * (a.state === "pousado" ? 2 : 1) || sempre || P.mode === "vaguear") {
+    const s = Math.min(Math.max(0, d - perto * 0.8), v * dt);
+    if (d > 0.01) {
+      a.x += dx / d * s;
+      a.z += dz / d * s;
+      if (s > 1e-3) a.face = lerpAngle(a.face, Math.atan2(dx, dz), Math.min(1, dt * 6));
+    }
+    a.state = "voando";
+    a.speed = s / Math.max(dt, 1e-3);
+    const alt = t && d < 5 ? t.sp.size * 0.3 + 0.2 : sempre ? 1.7 + Math.sin(a.phase + sys.g.t * 900) * 0.25 : 2.6;
+    a.y += (chao + alt - a.y) * Math.min(1, dt * 2.5);
+  } else {
+    a.speed = 0;
+    a.y = Math.max(chao, a.y - 3.5 * dt);
+    a.state = a.y > chao + 0.05 ? "voando" : "pousado";
+  }
+  if (t && d <= perto + 0.3 && a.cd <= 0) {
+    a.cd = 1.2;
+    sys.petBite(a, t);
+  }
+}
+/* ---------------- habilidades ---------------- */
+function dmBolsa(a, d) {
+  const H = DM_ESP[a.sp.id]?.[4], n = H?.carga ?? (H?.colhe || H?.pega ? 4 : 0);
+  if (!n || !a.pet) return;
+  a.pet.bolsa = new Inventory(n);
+  if (d) a.pet.bolsa.load(d);
+}
+function dmPerigo(sp) {
+  return sp.temper === "predador" && sp.id !== "piranha" || !!sp.veneno || sp.id === "queixada";
+}
+const DM_RADAR = {
+  noite: (a, g) => a.hp > 0 && g.isNight(), bicho: (a) => a.hp > 0, peixe: (a) => a.hp > 0 && a.sp.habitat === "agua",
+  carcaca: (a) => a.hp <= 0 && !a.looted
+};
+const DM_ALVO = { cobra: DM_COBRA, inseto: DM_INSETO, predador: (sp) => sp.temper === "predador" && sp.habitat !== "agua" };
+function dmEspanta(g, x, z, r, tipo, t = 3) {
+  const ok = DM_ALVO[tipo] ?? (() => true);
+  let n = 0;
+  for (const b of g.world.animals) {
+    if (b.hp <= 0 || b.pet || b.dmLider || b.tm?.ko || dmNada(b.sp) || dmVoa(b.sp) || b.sp.habitat === "copa" || b.sp.plan === "formiga" || !ok(b.sp)) continue;
+    if (Math.hypot(b.x - x, b.z - z) > r) continue;
+    b.dmMedo = Math.max(b.dmMedo ?? 0, t);
+    b.dmMx = x;
+    b.dmMz = z;
+    n++;
+  }
+  return n;
+}
+/** Uma volta por segundo: tudo o que os domados fazem sozinhos. */
+function dmHabil(g, D, dt) {
+  const sys = g.mec, w = g.world, p = g.player, noite = g.isNight();
+  D.sapo = D.luz = 0;
+  D.sorte = 0;
+  D.pontos.length = 0;
+  D.aviso -= dt;
+  for (const a of sys.pets) {
+    const P = a.pet, H = P && DM_ESP[a.sp.id]?.[4];
+    if (!H || a.hp <= 0 || sys.mount?.a === a && !H.radar) continue;
+    const dp = Math.hypot(a.x - p.x, a.z - p.z);
+    if (H.colhe && P.bolsa) {
+      const [tipo, itens, seg] = H.colhe;
+      P.colT = (P.colT ?? seg) - dt;
+      if (P.colT <= 0) {
+        P.colT = seg;
+        let pode = !tipo;
+        if (tipo === "agua") for (let i = 0; i < 8 && !pode; i++) pode = w.hf.waterDepth(a.x + Math.cos(i) * 8, a.z + Math.sin(i) * 8) > 0.4;
+        else if (tipo) w.spatial.query(a.x, a.z, 12, (c) => {
+          if (pode || c.kind !== "node" || c.ref.type !== tipo || c.ref.amt < 1) return;
+          pode = true;
+          if (tipo === "bush") w.harvest(c.ref, 1);
+        });
+        const id = itens[Math.floor(Math.random() * itens.length)];
+        if (pode && ITEMS[id]) {
+          if (P.bolsa.add(id, 1) > 0) {
+            if (!P.cheia) sys.toast(`A bolsa de ${P.name} está cheia (E nele → 9).`);
+            P.cheia = true;
+          } else {
+            P.cheia = false;
+            if (dp < 30) sys.float(a.x, a.y + a.sp.size * 0.6 + 0.6, a.z, `+1 ${ITEMS[id].name}`, ITEMS[id].color);
+          }
+        }
+      }
+    }
+    if (H.pega) {
+      const C = g.combat;
+      for (let i = C.pickups.length - 1; i >= 0; i--) {
+        const k = C.pickups[i];
+        if (k.t < 1 || k.id === "lanca" || Math.hypot(k.p.x - a.x, k.p.z - a.z) > H.pega) continue;
+        if ((dp < 25 ? p.inv : P.bolsa).add(k.id, 1) > 0) continue;
+        C.group.remove(k.m);
+        C.pickups.splice(i, 1);
+        sys.float(a.x, a.y + 0.8, a.z, `${P.name}: +1 ${ITEMS[k.id].name}`, ITEMS[k.id].color);
+        break;
+      }
+    }
+    if (H.alarme && dp < 60 && (!H.soNoite || noite)) {
+      let q = null, qd = H.alarme;
+      for (const b of w.animals) if (b.hp > 0 && !b.pet && !b.dmLider && !b.tm?.ko && dmPerigo(b.sp)) {
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d < qd) {
+          qd = d;
+          q = b;
+        }
+        if (d < H.alarme) D.pontos.push([b.x, b.z, "#ff5a4a"]);
+      }
+      if (q && D.aviso <= 0) {
+        D.aviso = 25;
+        const ang = Math.atan2(q.x - p.x, -(q.z - p.z)), rosa = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"][Math.round((ang < 0 ? ang + TAU : ang) / (TAU / 8)) % 8];
+        Sfx.tone(900, 620, 0.25, "square", 0.04);
+        sys.toast(`${P.name} avisa: ${dmNome(q).toLowerCase()} a ${Math.round(Math.hypot(q.x - p.x, q.z - p.z))} m, ao ${rosa}!`, "b");
+      }
+    }
+    if (H.radar && dp < 60) {
+      const [tipo, r] = H.radar;
+      if (tipo === "planta" || tipo === "pedra") {
+        let n = 0;
+        w.spatial.query(a.x, a.z, r, (c) => {
+          if (n < 40 && c.kind === "node" && c.ref.amt >= 1 && c.ref.type === (tipo === "pedra" ? "rock" : "bush")) {
+            n++;
+            D.pontos.push([c.ref.x, c.ref.z, tipo === "pedra" ? "#d8d2c4" : "#ff9ad0"]);
+          }
+        });
+      } else for (const b of w.animals) if (!b.pet && DM_RADAR[tipo](b, g) && Math.hypot(b.x - a.x, b.z - a.z) < r) D.pontos.push([b.x, b.z, b.hp <= 0 ? "#c9a0ff" : dmPerigo(b.sp) ? "#ff5a4a" : b.sp.habitat === "agua" ? "#7cd8ff" : "#ffe08a"]);
+    }
+    if (H.mapa) {
+      P.mapT = (P.mapT ?? 0) - dt;
+      if (P.mapT <= 0 && dp < 60) {
+        P.mapT = 5;
+        g.fog.reveal(a.x, a.z, H.mapa);
+      }
+    }
+    if (H.guarda && P.mode !== "seguir" && P.stance !== "passivo" && !P.target) {
+      let bd = H.guarda;
+      for (const b of w.animals) {
+        if (b.hp <= 0 || b.pet || b.dmLider || b.tm?.ko || (H.soCobra ? !DM_COBRA(b.sp) : !(b.aggro || dmPerigo(b.sp)))) continue;
+        if (dmNada(a.sp) !== dmNada(b.sp) && dmNada(a.sp) && w.hf.waterDepth(b.x, b.z) < 0.4) continue;
+        if (!dmNada(a.sp) && dmNada(b.sp) || b.sp.habitat === "ceu" || b.sp.habitat === "copa") continue;
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d < bd) {
+          bd = d;
+          P.target = b;
+        }
+      }
+      if (P.target && a.sp.plan === "formiga") {
+        const C = g.combat;
+        P.target.poisonT = 2;
+        P.target.poisonDps = 4;
+        P.target.poisonAcc ??= 0;
+        C.fx.add(P.target);
+        P.target = null;
+      }
+    }
+    if (H.espanta) dmEspanta(g, a.x, a.z, H.espanta[1], H.espanta[0]);
+    if (H.distrai && sys.threat && dp < 25 && dmBravo(sys.threat.a.sp)) sys.threat.a.petFoe = a;
+    if (H.calma) for (const b of sys.pets) if (b.pet && Math.hypot(b.x - a.x, b.z - a.z) < H.calma) {
+      b.pet.fome = Math.min(100, b.pet.fome + 0.03 * dt);
+      b.pet.loyal = Math.min(100, b.pet.loyal + 0.03 * dt);
+    }
+    if (H.cresce) w.spatial.query(a.x, a.z, H.cresce, (c) => {
+      const n = c.kind === "node" ? c.ref : null;
+      if (!n || n.amt >= n.max || n.type === "rock") return;
+      if (n.type === "bush") {
+        const b = Math.ceil(n.amt);
+        n.amt = Math.min(n.max, n.amt + dt * n.max / RES_INFO.bush.regen);
+        if (Math.ceil(n.amt) !== b) w.changed.add(n);
+      } else if (n.amt < 1) n.regenT -= dt;
+    });
+    if (dp < 20) {
+      if (H.fome && P.mode === "seguir") p.stats.fome = Math.min(100, p.stats.fome + 0.11 * H.fome * dt);
+      if (H.sono) D.sapo = 1;
+      if (H.sorte) D.sorte = H.sorte;
+      if (H.luz && noite) D.luz = H.luz;
+    }
+  }
+}
+/** Bolsa do bicho: clique passa a pilha de um lado para o outro. */
+function dmAbreBolsa(g, a) {
+  const P = a.pet, inv = g.player.inv, e = el("div", "dm-bolsa card"), casa = (s, l, i) => `<button class="slot" data-l="${l}" data-i="${i}" ${s ? `title="${esc(ITEMS[s.id].name)}"` : "disabled"}>${s ? ICON[s.id] + (s.qty > 1 ? `<span class="q">${s.qty}</span>` : "") : ""}</button>`;
+  const pinta = () => {
+    e.innerHTML = `<div class="dm-top"><h3>Bolsa de ${esc(P.name)}</h3><button class="btn sm ghost" data-x>Fechar</button></div><div class="dm-g">${P.bolsa.slots.map((s, i) => casa(s, "b", i)).join("")}</div><button class="btn sm" data-tudo>Pegar tudo</button><h4>Suas coisas</h4><div class="dm-g">${inv.slots.map((s, i) => casa(s, "p", i)).join("")}</div><p class="dm-n">Clique num item para passar de um lado para o outro.</p>`;
+  };
+  const passa = (de, para, i) => {
+    const s = de.slots[i];
+    if (!s) return;
+    if (s.dur != null) {
+      const j = para.slots.findIndex((x) => !x);
+      if (j < 0) return;
+      para.slots[j] = s;
+      de.slots[i] = null;
+      return;
+    }
+    const r = para.add(s.id, s.qty);
+    if (r > 0) s.qty = r;
+    else de.slots[i] = null;
+  };
+  e.addEventListener("click", (ev) => {
+    if (ev.target.closest("[data-x]")) return RAMOS.fecha();
+    const b = ev.target.closest("[data-l]");
+    if (ev.target.closest("[data-tudo]")) for (let i = 0; i < P.bolsa.size; i++) passa(P.bolsa, inv, i);
+    else if (b) b.dataset.l === "b" ? passa(P.bolsa, inv, +b.dataset.i) : passa(inv, P.bolsa, +b.dataset.i);
+    else return;
+    P.cheia = false;
+    g.player.syncHeld();
+    pinta();
+  });
+  pinta();
+  RAMOS.abre(g, e);
+}
+/* ---------------- ataque montado ---------------- */
+function dmAtaca(g, esp) {
+  const m = g.mec.mount, A = esp ? m.T.esp : m.T.golpe, P = m.a.pet;
+  if (!A || m.dmGolpe) return;
+  const cdK = esp ? "dmCdE" : "dmCd";
+  if (m[cdK] > 0) return;
+  if ((P.stam ?? 0) < A[6]) {
+    if (!(g.mec.dmFala > 0)) {
+      g.mec.dmFala = 2;
+      g.mec.toast(`${P.name} está sem fôlego.`, "b");
+    }
+    return;
+  }
+  P.stam -= A[6];
+  m[cdK] = A[4];
+  m.dmGolpe = { A, t: 0, dur: A[5], feito: false, acertou: null };
+  if (A[7].corre) {
+    m.dmInv = A[7].corre;
+    m.dmGolpe.acertou = new Set();
+  }
+  RAMOS.emit("anim", { quem: "montaria", a: m.a, tipo: A[0], dur: A[5], alvo: dmNaFrente(g, m.a, A)[0] ?? null });
+  if (A[0] === "rugido") {
+    Sfx.tone(130, 55, 1, "sawtooth", 0.16);
+    Sfx.noise(0.6, 0.2, 240, 1.2);
+  } else Sfx.play("swing");
+}
+/** Bichos que o golpe alcança, do mais perto para o mais longe. */
+function dmNaFrente(g, a, A) {
+  const fx = Math.sin(a.face), fz = Math.cos(a.face), out = [], meio = DM_MONTA[a.sp.id].agua || a.sp.id === "jacare" || a.sp.id === "onca" ? a.sp.size * 0.4 : a.sp.size * 0.33;
+  for (const b of g.world.animals) {
+    if (b === a || b.hp <= 0 || b.pet || b.dmLider || b.sp.plan === "formiga" || Math.abs(b.x - a.x) > 9 || Math.abs(b.z - a.z) > 9) continue;
+    if (Math.abs(b.y - a.y) > 2.2) continue;
+    const dx = b.x - a.x, dz = b.z - a.z, dc = Math.hypot(dx, dz), d = dc - b.sp.size * 0.3 - meio;
+    if (d > A[3] || !A[7].volta && dc > 0.8 && (dx * fx + dz * fz) / dc < 0.35) continue;
+    out.push([b, d]);
+  }
+  return out.sort((x, y) => x[1] - y[1]).map((x) => x[0]);
+}
+function dmGolpeTick(g, dt) {
+  const m = g.mec.mount;
+  if (!m || m.bravo) return;
+  if (m.dmCd > 0) m.dmCd -= dt;
+  if (m.dmCdE > 0) m.dmCdE -= dt;
+  const G2 = m.dmGolpe;
+  if (!G2) return;
+  const a = m.a, A = G2.A, X = A[7], q = 0.85 + 0.15 * (a.pet?.eff ?? 1);
+  G2.t += dt;
+  const bate = (b) => g.combat.damageAnimal(b, Math.round(A[2] * q), { kb: X.kb ?? 1, weapon: "montaria" });
+  if (X.corre) {
+    /* investida: acerta uma vez cada um que estiver no caminho */
+    for (const b of dmNaFrente(g, a, A)) if (!G2.acertou.has(b) && (G2.t > G2.dur / 2 || dmPertoDe(a, b))) {
+      G2.acertou.add(b);
+      bate(b);
+    }
+  } else if (!G2.feito && G2.t >= G2.dur / 2) {
+    G2.feito = true;
+    if (X.espanta) {
+      const n = dmEspanta(g, a.x, a.z, X.espanta, "", 7);
+      if (n) g.mec.toast(`O rugido espantou ${n} bicho${n > 1 ? "s" : ""}.`, "g");
+      for (const b of g.world.animals) if (b.dmMedo > 6) g.mec.threat = null;
+    } else {
+      const L = dmNaFrente(g, a, A);
+      for (const b of X.todos ? L : L.slice(0, 1)) bate(b);
+    }
+  }
+  if (G2.t >= G2.dur && !(m.dmInv > 0)) m.dmGolpe = null;
+}
+const dmPertoDe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < (a.sp.size + b.sp.size) * 0.38 + 0.5;
+/* ---------------- fumaça e isca ---------------- */
+const DM_FUM = { geo: null, mat: null };
+function dmJoga(g, id) {
+  const p = g.player, f = g.cam.forward(), D = dmDe(g), hf = g.world.hf, agua = id === "isca_sono";
+  let k = agua ? 6 : 4;
+  /* mira de leve: puxa para o alvo certo que estiver na frente */
+  let x = p.x + f.x * k, z = p.z + f.z * k, bd = 5;
+  for (const a of g.world.animals) {
+    if (a.hp <= 0 || a.pet || a.dmLider || (DM_ESP[a.sp.id]?.[5] ?? "") !== (agua ? "isca" : "fumaca")) continue;
+    const dx = a.x - p.x, dz = a.z - p.z, d = Math.hypot(dx, dz);
+    if (d > 11 || (dx * f.x + dz * f.z) / (d || 1) < 0.6) continue;
+    const q = Math.hypot(a.x - x, a.z - z);
+    if (q < bd) {
+      bd = q;
+      x = a.x;
+      z = a.z;
+    }
+  }
+  if (agua && hf.waterDepth(x, z) < 0.3) return g.hud.toast("A isca de sono é para jogar na água, perto de um cardume.", "b");
+  if (!p.inv.remove(id, 1)) return;
+  p.face = Math.atan2(x - p.x, z - p.z);
+  p.action = 0.5;
+  p.actionKind = "work";
+  p.syncHeld();
+  RAMOS.emit("anim", { quem: "jogador", tipo: "arremesso", dur: 0.5 });
+  Sfx.play(agua ? "thunk" : "break");
+  D.fumaca.push({ x, z, y: agua ? hf.cfg.water : Math.max(hf.H(x, z), hf.cfg.water), t: 0, dur: agua ? 6 : 7, r: agua ? 7 : 4.2, tipo: agua ? "isca" : "fumaca", pulso: 0.4 });
+  if (D.fumaca.length > 4) D.fumaca.shift();
+}
+function dmFumaca(g, D, dt) {
+  const L = D.fumaca, N = 14;
+  if (!L.length) {
+    if (D.fMesh && D.fMesh.count) D.fMesh.count = 0;
+    return;
+  }
+  if (!D.fMesh) {
+    D.fMesh = new InstancedMesh(DM_FUM.geo ??= new BoxGeometry(1, 1, 1), DM_FUM.mat ??= new MeshBasicMaterial({ color: 11045856, transparent: true, opacity: 0.3, depthWrite: false }), 4 * N);
+    D.fMesh.frustumCulled = false;
+    g.gfx.scene.add(D.fMesh);
+    D.fO = new Object3D();
+  }
+  let n = 0;
+  const o = D.fO;
+  for (let i = L.length - 1; i >= 0; i--) {
+    const f = L[i];
+    f.t += dt;
+    f.pulso -= dt;
+    if (f.pulso <= 0) {
+      f.pulso = 1.5;
+      const vistos = new Set();
+      for (const a of g.world.animals) {
+        if (a.hp <= 0 || a.pet || a.dmLider || Math.hypot(a.x - f.x, a.z - f.z) > f.r + (a.sp.plan === "formiga" ? 3 : 0) || a.y - f.y > 6) continue;
+        const modo = DM_ESP[a.sp.id]?.[5];
+        if (modo ? modo !== f.tipo : f.tipo === "isca" || a.sp.size > 0.45) continue;
+        if (a.tm && vistos.has(a.tm)) continue;
+        dmSono(a, 24, f.tipo, g);
+        if (a.tm) vistos.add(a.tm);
+      }
+    }
+    if (f.t > f.dur) {
+      L.splice(i, 1);
+      continue;
+    }
+    const k = Math.min(1, f.t / 0.8), some = Math.min(1, (f.dur - f.t) / 1.2), alt = f.tipo === "isca" ? 0.05 : 1;
+    for (let j = 0; j < N; j++) {
+      const an = j * 2.4 + f.t * 0.3, r = f.r * 0.8 * k * Math.sqrt((j + 0.5) / N), s = (0.5 + j % 4 * 0.2) * k * some * f.r * 0.28;
+      o.position.set(f.x + Math.cos(an) * r, f.y + 0.25 * alt + (j % 5 * 0.28 + Math.sin(f.t + j) * 0.12) * alt, f.z + Math.sin(an) * r);
+      o.rotation.set(0, an, 0);
+      o.scale.set(s, s * (f.tipo === "isca" ? 0.06 : 0.7), s);
+      o.updateMatrix();
+      D.fMesh.setMatrixAt(n++, o.matrix);
+    }
+  }
+  D.fMesh.count = n;
+  D.fMesh.instanceMatrix.needsUpdate = true;
+}
+/* ---------------- entrada (clique) ---------------- */
+{
+  const C = Combat.prototype, inp0 = C.input;
+  C.input = function(inp, dt) {
+    const g = this.g, m = g.mec?.mount, livre = !g.dead && !g.uiOpen && this.p.stats.alive && !g.ghost && !g.build?.ghost;
+    if (m && !m.bravo) {
+      this.drawing = this.aiming = this.blocking = false;
+      this.draw = this.aimT = 0;
+      if (livre) {
+        if (inp.clicks > 0 || this.lmb && inp.locked) dmAtaca(g, false);
+        else if (this.rmb && inp.enabled) dmAtaca(g, true);
+      }
+      return;
+    }
+    const id = this.p.heldItem;
+    if (livre && inp.clicks > 0 && this.p.action <= 0.05 && (id === "fumaca_sono" || id === "isca_sono")) {
+      dmJoga(g, id);
+      return;
+    }
+    return inp0.call(this, inp, dt);
+  };
+  /* a munição de sono é do ramo mesas; aqui só se marca que o acerto não é pancada */
+  const ld0 = C.land;
+  C.land = function(pr, end) {
+    DM_TIRO.sono = /_sono$/.test(pr.kind);
+    try {
+      return ld0.call(this, pr, end);
+    } finally {
+      DM_TIRO.sono = false;
+    }
+  };
+  const sh0 = Player.prototype.syncHeld;
+  Player.prototype.syncHeld = function() {
+    sh0.call(this);
+    const m = MEC.sys?.mount;
+    if (m && MEC.sys.p === this && !m.bravo && this.heldItem !== "tocha") this.char.setHeld(null);
+  };
+  /* pontos do radar no minimapa */
+  const dm0 = Hud.prototype.drawMini;
+  Hud.prototype.drawMini = function(p, world, fog) {
+    dm0.call(this, p, world, fog);
+    const D = game?.dm;
+    if (!D || !D.pontos.length || game.player !== p) return;
+    const c = this.mctx, S = 170, k = S / (world.hf.cfg.half > 500 ? 120 : 60);
+    for (const [x, z, cor] of D.pontos) {
+      const dx = (x - p.x) * k, dz = (z - p.z) * k;
+      if (dx * dx + dz * dz > 158 * 158) continue;
+      c.fillStyle = cor;
+      c.fillRect(S + dx - 4, S + dz - 4, 8, 8);
+    }
+  };
+  /* arbustos e árvores às vezes dão folhas, insetos, castanha e cipó-do-sono (mapas antigos) */
+  const ft0 = Game.prototype.findTarget;
+  Game.prototype.findTarget = function() {
+    const t = ft0.call(this);
+    if (t && (t.kind === "npc" || t.kind === "animal" && t.a.tm?.ko && !t.a.pet)) return t;
+    /* quem dorme tem preferência sobre os seus bichos, plantas e água */
+    const p = this.player;
+    let b = null, bd = 2.4;
+    for (const a of this.world.animals) {
+      if (!a.tm?.ko || a.hp <= 0 || a.pet || Math.abs(a.x - p.x) > 5 || Math.abs(a.z - p.z) > 5 || a.y - p.y > 2.6) continue;
+      const d = Math.hypot(a.x - p.x, a.z - p.z) - a.sp.size * 0.35;
+      if (d < bd) {
+        bd = d;
+        b = a;
+      }
+    }
+    return b ? { kind: "animal", a: b } : t;
+  };
+  const act0 = Game.prototype.act;
+  Game.prototype.act = function() {
+    const t = this.target, n = t && t.kind === "node" ? t.n : null, q = n ? n.amt : 0;
+    act0.call(this);
+    if (!n || n.amt >= q || n.type !== "bush" && n.type !== "tree") return;
+    const D = dmDe(this), v = new Vector3(n.x, n.y + 1.7, n.z), r = Math.random();
+    const L = n.type === "bush" ? [["cipo_sono", 0.14], ["folhas", 0.24], ["insetos", 0.14], ["castanha", 0.06]] : [["folhas", 0.12], ["castanha", 0.08], ["insetos", 0.04], ["cipo_sono", 0.05]];
+    let s = 0;
+    for (const [id, c] of L) if (r < (s += c)) {
+      if (this.player.inv.room(id) > 0) this.give(id, 1, v);
+      if (id === "cipo_sono") this.tip("dm_cipo", "Cipó-do-sono! Com madeira e fibra ele vira dardo sonífero, para adormecer e domar bichos.");
+      break;
+    }
+    if (D.sorte && Math.random() < D.sorte) this.give(n.type === "bush" ? "frutas" : "madeira", 1, v);
+  };
+}
+/* ---------------- barras sobre o bicho ---------------- */
+function dmHud(g, D) {
+  const p = g.player, cam = g.gfx.camera, L = [];
+  if (!g.dead) for (const a of g.world.animals) {
+    const T = a.tm;
+    if (!T || a.pet || a.hp <= 0 || T.dono !== a || !(T.torpor > 0)) continue;
+    const d = Math.hypot(a.x - p.x, a.z - p.z);
+    if (d < 45) L.push([a, d]);
+  }
+  if (L.length > 1) L.sort((x, y) => x[1] - y[1]);
+  if (!D.el) {
+    D.el = el("div");
+    g.hud.root.append(D.el);
+  }
+  while (D.barras.length < Math.min(6, L.length)) {
+    const e = el("div", "dm-bar", `<b></b><div class="s"><i></i></div><div class="c"><i></i></div>`);
+    D.el.append(e);
+    D.barras.push({ e, n: e.querySelector("b"), s: e.querySelector(".s i"), c: e.querySelector(".c i"), cc: e.querySelector(".c"), k: "" });
+  }
+  for (let i = 0; i < D.barras.length; i++) {
+    const B = D.barras[i], it = L[i], a = it?.[0], s = a && g.hud.project(cam, a.x, a.y + (a.tm.ko ? a.sp.size * 0.25 + 0.45 : a.sp.size * 0.6 + 0.5), a.z);
+    if (!s) {
+      if (B.k !== "x") B.e.style.display = "none";
+      B.k = "x";
+      continue;
+    }
+    B.e.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px) translate(-50%,-100%)`;
+    const T = a.tm, S = DM_SONO[a.sp.id], so = Math.min(100, Math.round(T.torpor / S * 100)), co = Math.round(T.prog), seg = Math.ceil(T.torpor / 1.35 / 5) * 5, k = `${a.id}|${so}|${co}|${T.ko}|${T.prato?.length}|${seg}`;
+    if (B.k === k) continue;
+    B.k = k;
+    B.e.style.display = "block";
+    B.n.textContent = T.ko ? `💤 ${dmNome(a)} · ${seg} s${T.prato.length ? "" : " · com fome"}` : `${dmNome(a)} · sono ${so}%`;
+    B.e.classList.toggle("fim", T.ko && seg < 25);
+    B.s.style.width = so + "%";
+    B.cc.style.display = T.ko ? "block" : "none";
+    B.c.style.width = co + "%";
+  }
+}
+/* ---------------- ligação com a partida ---------------- */
+RAMOS.on("init", (g) => {
+  g.fauna._as = new Vector3(0.6, 0.6, 0.6); // formiga perto do tamanho real, mas ainda visível
+});
+RAMOS.on("antes", (dt, g) => {
+  const D = dmDe(g);
+  if (D.pronto || !g.mec) return;
+  D.pronto = true;
+  /* domados do save: bolsa e o resto do cardume */
+  const L = (g.ramosSave?.doma?.pets ?? []).slice();
+  for (const a of g.mec.pets) {
+    const i = L.findIndex((s) => s.sp === a.sp.id && s.n === a.pet.name), s = i >= 0 ? L.splice(i, 1)[0] : null;
+    dmBolsa(a, s?.b);
+    if (s?.t) a.pet.colT = s.t;
+    const o = g.world.animals[a.pet.orig];
+    a.homeX = a.x;
+    a.homeZ = a.z;
+    if (!dmCardume(a.sp)) continue;
+    const formiga = a.sp.plan === "formiga", B = o && o !== a && o.sp === a.sp && o.hp <= 0 ? g.world.animals.filter((b) => b.group === o.group && b !== o && !b.pet && b.sp === a.sp && b.hp > 0) : [];
+    if (!B.length) for (let k = 0; k < (formiga ? 14 : 6); k++) B.push(g.mec.newAnimal(a.sp, a.x, a.z));
+    B.forEach((b, k) => {
+      b.dmLider = a;
+      b.dm = 1;
+      if (formiga) b.phase = k / B.length * TAU;
+      else {
+        b.x = a.x + Math.sin(k) * 1.5;
+        b.z = a.z + Math.cos(k) * 1.5;
+      }
+    });
+  }
+  for (const a of g.mec.cavHorses()) if (a.cav) a.cav.conf = 0;
+  const h = g.hud.root.querySelector(".hint");
+  if (h) h.innerHTML = h.innerHTML.replace("no animal: domar/ordens", "no bicho: comida/ordens");
+});
+/** Bichos que estavam dormindo quando o jogo foi salvo: acha o mesmo bicho e devolve sono, confiança e prato. */
+function dmVolta(g, L) {
+  for (const s of L) {
+    let a = null, bd = 1e9;
+    for (const b of g.world.animals) {
+      if (b.sp.id !== s.sp || b.pet || b.hp <= 0 || b.tm || (b.ilK ?? b.id) !== s.k) continue;
+      const d = Math.hypot(b.x - s.x, b.z - s.z);
+      if (d < bd) {
+        bd = d;
+        a = b;
+      }
+    }
+    if (!a || !DM_ESP[s.sp]) continue;
+    Object.assign(a, { x: s.x, z: s.z, y: s.y, hp: s.hp, perch: null, wp: null, state: "desacordado" });
+    Object.assign(dmTm(a, g.world), { ko: true, torpor: s.t, prog: s.p, eff: s.e, fomeT: s.f, prato: s.c.filter((id) => ITEMS[id]) });
+  }
+}
+RAMOS.on("tick", (dt, g) => {
+  const D = dmDe(g);
+  if (!g.mec) return;
+  if (!D.voltou) {
+    D.voltou = true;
+    dmVolta(g, g.ramosSave?.doma?.dorme ?? []);
+  }
+  dmGolpeTick(g, dt);
+  dmFumaca(g, D, dt);
+  D.tH += dt;
+  if (D.tH >= 1) {
+    dmHabil(g, D, D.tH);
+    D.tH = 0;
+  }
+  if (D.luz && g.torch.intensity < D.luz) g.torch.intensity = D.luz;
+  dmHud(g, D);
+});
+RAMOS.on("salva", (o, g) => {
+  if (!g.mec || !g.dm?.pronto) {
+    if (g.ramosSave?.doma) o.doma = g.ramosSave.doma;
+    return;
+  }
+  const r = (v) => Math.round(v * 100) / 100;
+  o.doma = { dorme: g.world.animals.filter((a) => a.tm?.ko && a.tm.dono === a && a.hp > 0 && !a.pet).map((a) => ({ sp: a.sp.id, k: a.ilK ?? a.id, x: r(a.x), y: r(a.y), z: r(a.z), hp: r(a.hp), t: r(a.tm.torpor), p: r(a.tm.prog), e: a.tm.eff, f: r(a.tm.fomeT), c: a.tm.prato })), pets: g.mec.pets.filter((a) => a.pet && a.hp > 0).map((a) => ({ sp: a.sp.id, n: a.pet.name, b: a.pet.bolsa ? a.pet.bolsa.toJSON() : 0, t: a.pet.colT ? Math.round(a.pet.colT) : 0 })) };
+});
+/* ==== fim [doma] ==== */
+
+/* ==== [animacoes] ==== */
+/*
+ * Animações do jogador e dos bichos (ramo "animacoes", prefixo AN).
+ * JOGADOR: por cima da animação de sempre (andar, pular...) entra uma "pose" que diz ONDE está a arma e em que
+ *   ponto dela cada mão segura. Os braços chegam lá por cinemática inversa de 2 ossos (anIK), então a mão encosta
+ *   na arma de verdade. Golpes são tabelas de quadros-chave (AN_CLIPES); arco, armas de tiro e zarabatana são
+ *   funções que seguem a mira. O impacto fica sempre em q = 0.45 do golpe (Character.SWING_HIT).
+ * BICHOS: depois da animação de sempre, anBicho() põe ataque (impacto em q = 0.5 = fim do windT), dano, sono e morte.
+ * Mão direita de verdade = índice 0 (x negativo); mão esquerda = índice 1. O nó antigo ch.hand é o da esquerda:
+ *   nele ficam arco, tocha, vara e escudo; as outras armas vão para ch.anMao (direita).
+ * Como disparar de fora: RAMOS.emit("anim", { quem: "jogador" | "montaria", a, tipo, dur, alvo }).
+ * Desligar para comparar: AN.off = true.
+ */
+const AN = { off: false, g: null, longe: 45, combo: 0 };
+/* ---------- rascunhos (nada de alocar por quadro) ---------- */
+const AN_V = Array.from({ length: 12 }, () => new Vector3()), AN_Q = Array.from({ length: 10 }, () => new Quaternion());
+const AN_M = new Matrix4(), AN_E = new Euler(0, 0, 0, "YXZ"), AN_X = new Vector3(1, 0, 0), AN_Y = new Vector3(0, 1, 0), AN_Z = new Vector3(0, 0, 1);
+const anSuave = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+const anFaixa = (q, a, b) => q <= a ? 0 : q >= b ? 1 : (q - a) / (b - a);
+const anSobe = (cur, alvo, passo) => cur < alvo ? Math.min(alvo, cur + passo) : Math.max(alvo, cur - passo);
+
+/* =====================================================================================================
+ * 1. Modelos na mão
+ * ===================================================================================================== */
+/* id -> feitio. Eixos: ferramentas têm o cabo em +y e o fio em +z; arco e armas de tiro apontam para +z. */
+const AN_METAL = { bronze: [13208126, 10513192], ferro: [12041410, 8620180], aco: [10135218, 6976634], titanio: [11122895, 7898530] };
+const AN_ITENS = {
+  espada_bronze: ["espada", "bronze"], espada_aco: ["espada", "aco"],
+  picareta_bronze: ["picareta", "bronze"], picareta_ferro: ["picareta", "ferro"], picareta_aco: ["picareta", "aco"], picareta_titanio: ["picareta", "titanio"],
+  machado_ferro: ["machado", "ferro"], besta: ["besta"], espingarda: ["espingarda"], rifle: ["rifle"]
+};
+/** família de movimento de cada item da mão */
+function anFamilia(id) {
+  if (!id) return "punho";
+  if (AN_ITENS[id]) return AN_ITENS[id][0];
+  return id;
+}
+const AN_ESQ = /* @__PURE__ */ new Set(["arco", "tocha", "vara"]);
+const AN_TIRO = { besta: 1, espingarda: 1, rifle: 1 };
+/* onde as duas mãos seguram: [x, y, z] da principal e da outra, no espaço do objeto */
+const AN_PEGA = {
+  porrete: [[0, 0.1, 0], [0, -0.07, 0]], machado: [[0, 0.16, 0], [0, -0.05, 0]], picareta: [[0, 0.16, 0], [0, -0.05, 0]],
+  lanca: [[0, 0, 0], [0, 0.5, 0]], espada: [[0, 0, 0], null], faca: [[0, 0, 0], null], tocha: [[0, 0, 0], null], punho: [[0, 0, 0], null],
+  besta: [[0, -0.06, -0.02], [0, -0.05, 0.24]], espingarda: [[0, -0.06, -0.02], [0, -0.03, 0.27]], rifle: [[0, -0.06, -0.02], [0, -0.05, 0.25]],
+  zarabatana: [[0, -0.12, 0], [0, 0.1, 0]]
+};
+function anModelo(g, id) {
+  const f = AN_ITENS[id], wood = mat(PAL.woodDark), rope = mat(PAL.rope), leather = mat(5913122);
+  if (id === "arco") {
+    /* arco novo: dois braços que dobram, corda em duas metades e flecha encaixada */
+    g.add(box$1(rope, 0.05, 0.2, 0.06, 0, 0, 0));
+    const lamina = mat(8015662);
+    for (const s of [1, -1]) {
+      const b = new Group();
+      b.name = s > 0 ? "anCima" : "anBaixo";
+      b.position.y = s * 0.09;
+      const p1 = box$1(lamina, 0.04, 0.32, 0.045, 0, s * 0.15, 0.012), p2 = box$1(lamina, 0.034, 0.28, 0.035, 0, s * 0.415, -0.045);
+      p1.rotation.x = -s * 0.1;
+      p2.rotation.x = -s * 0.36;
+      b.add(p1, p2, box$1(rope, 0.045, 0.035, 0.045, 0, s * 0.525, -0.09));
+      bake(b);
+      g.add(b);
+    }
+    for (const n of ["anCordaC", "anCordaB"]) {
+      const c = box$1(mat(15655128), 0.012, 1, 0.012, 0, 0, -0.1, false);
+      c.name = n;
+      g.add(c);
+    }
+    const fl = new Group();
+    fl.name = "anFlecha";
+    fl.add(box$1(mat(13217930), 0.022, 0.022, 0.78, 0, 0, 0.39, false), box$1(mat(9276034), 0.045, 0.045, 0.1, 0, 0, 0.82, false), box$1(mat(14700604), 0.075, 8e-3, 0.13, 0, 0, 0.09, false), box$1(mat(14700604), 8e-3, 0.075, 0.13, 0, 0, 0.09, false));
+    bake(fl);
+    fl.visible = false;
+    g.add(fl);
+    return true;
+  }
+  if (!f) return false;
+  const [k, m] = f, [c1, c2] = AN_METAL[m] ?? [], m1 = c1 && mat(c1), m2 = c1 && mat(c2);
+  if (k === "espada") {
+    g.add(box$1(leather, 0.045, 0.2, 0.05, 0, -0.02, 0), box$1(m2, 0.07, 0.05, 0.07, 0, -0.14, 0), box$1(m2, 0.05, 0.05, 0.24, 0, 0.1, 0));
+    g.add(box$1(m1, 0.026, 0.62, 0.085, 0, 0.43, 0), box$1(m2, 0.034, 0.5, 0.022, 0, 0.38, 0), box$1(m1, 0.024, 0.07, 0.05, 0, 0.77, 0));
+  } else if (k === "picareta") {
+    g.add(box$1(wood, 0.045, 0.64, 0.045, 0, 0.21, 0), box$1(m2, 0.075, 0.1, 0.1, 0, 0.48, 0));
+    for (const s of [1, -1]) {
+      const a = box$1(m1, 0.05, 0.065, 0.17, 0, 0.485, s * 0.12), b = box$1(m1, 0.036, 0.045, 0.12, 0, 0.45, s * 0.245);
+      a.rotation.x = s * 0.16;
+      b.rotation.x = s * 0.4;
+      g.add(a, b);
+    }
+  } else if (k === "machado") {
+    g.add(box$1(wood, 0.045, 0.66, 0.045, 0, 0.21, 0), box$1(m2, 0.07, 0.12, 0.09, 0, 0.45, 0), box$1(m1, 0.04, 0.15, 0.1, 0, 0.45, 0.08), box$1(m1, 0.03, 0.23, 0.06, 0, 0.45, 0.15), box$1(m2, 0.05, 0.08, 0.06, 0, 0.45, -0.065));
+  } else if (k === "besta") {
+    g.add(box$1(wood, 0.06, 0.075, 0.66, 0, 0, 0.12), box$1(wood, 0.055, 0.13, 0.12, 0, -0.03, -0.26), box$1(wood, 0.045, 0.12, 0.05, 0, -0.07, -0.02), box$1(mat(7302769), 0.07, 0.05, 0.06, 0, 0.03, 0.02));
+    const aco = mat(8620180);
+    for (const s of [1, -1]) {
+      const a = box$1(aco, 0.22, 0.05, 0.04, s * 0.12, 0.01, 0.4), b = box$1(aco, 0.14, 0.04, 0.035, s * 0.275, 0.01, 0.355);
+      a.rotation.y = s * 0.18;
+      b.rotation.y = s * 0.55;
+      g.add(a, b);
+    }
+    for (const n of ["anCordaC", "anCordaB"]) {
+      const c = box$1(mat(15655128), 0.012, 1, 0.012, 0, 0.045, 0.31, false);
+      c.name = n;
+      g.add(c);
+    }
+    const fl = new Group();
+    fl.name = "anFlecha";
+    fl.add(box$1(mat(13217930), 0.02, 0.02, 0.42, 0, 0, 0.21, false), box$1(mat(9276034), 0.035, 0.035, 0.07, 0, 0, 0.44, false), box$1(mat(14700604), 0.06, 8e-3, 0.09, 0, 0, 0.05, false));
+    bake(fl);
+    g.add(fl);
+  } else {
+    const rifle = k === "rifle", cano = mat(rifle ? 5133158 : 6250599), esc = mat(3158840), L = rifle ? 0.62 : 0.5;
+    g.add(box$1(wood, 0.055, 0.1, 0.2, 0, -0.035, -0.22), box$1(wood, 0.05, 0.075, 0.12, 0, -0.02, -0.09), box$1(esc, 0.06, 0.12, 0.025, 0, -0.035, -0.325));
+    g.add(box$1(wood, 0.045, 0.11, 0.05, 0, -0.075, -0.03), box$1(cano, 0.06, 0.085, 0.2, 0, 0.01, 0.06), box$1(cano, 0.035, 0.035, L, 0, 0.03, 0.16 + L / 2));
+    g.add(box$1(esc, 0.012, 0.03, 0.02, 0, 0.055, 0.14 + L));
+    if (rifle) g.add(box$1(wood, 0.05, 0.05, 0.36, 0, -0.012, 0.3), box$1(esc, 0.035, 0.035, 0.2, 0, 0.095, 0.06), box$1(esc, 0.05, 0.05, 0.04, 0, 0.095, 0.17), box$1(esc, 0.05, 0.05, 0.04, 0, 0.095, -0.05));
+    else g.add(box$1(cano, 0.03, 0.03, L - 0.08, 0, -0.012, 0.16 + (L - 0.08) / 2));
+    /* telha (espingarda) ou ferrolho (rifle): peça que anda na recarga */
+    const p = new Group();
+    p.name = "anPeca";
+    p.add(rifle ? box$1(m1 ?? mat(12041410), 0.075, 0.022, 0.03, -0.055, 0.02, 0.02) : box$1(wood, 0.06, 0.055, 0.17, 0, -0.018, 0.27));
+    g.add(p);
+    const luz = new Mesh(BOX$1, AN.fogo ??= new MeshBasicMaterial({ color: 16769402 }));
+    luz.name = "anFogo";
+    luz.scale.set(0.12, 0.12, 0.2);
+    luz.position.set(0, 0.03, 0.26 + L);
+    luz.visible = false;
+    g.add(luz);
+  }
+  return true;
+}
+/* inclinação de repouso (o objeto pendurado na mão, braço para baixo) */
+const AN_REPOUSO = { espada: 1.95, picareta: 1.75, machado: 1.75, porrete: 1.8, faca: 1.75, lanca: 0.08, arco: 0.12, zarabatana: 0.12, besta: 1.35, espingarda: 1.35, rifle: 1.35 };
+{
+  const sync = Player.prototype.syncHeld;
+  Player.prototype.syncHeld = function() {
+    sync.call(this);
+    const id = this.heldItem;
+    if (AN_ITENS[id]) this.char.setHeld(id);
+  };
+  const setH = Character.prototype.setHeld;
+  Character.prototype.setHeld = function(h) {
+    const mudou = h !== this.held;
+    if (mudou && this.heldObj && this.heldObj.parent !== this.hand) this.heldObj.removeFromParent();
+    setH.call(this, h);
+    if (!mudou || !this.heldObj || !this.v2) return;
+    const g = this.heldObj, fam = anFamilia(h);
+    if (h === "arco" || AN_ITENS[h] && !g.children.length) {
+      g.clear();
+      anModelo(g, h);
+      g.traverse((o) => {
+        if (o.isMesh && o.name !== "anFogo") o.castShadow = true;
+      });
+    }
+    if (AN_REPOUSO[fam] != null) g.rotation.set(AN_REPOUSO[fam], 0, 0);
+    if (h !== "tocha" && h !== "vara") bake(g);
+    const S = anEstado(this);
+    if (!AN_ESQ.has(h)) (this.anMao ??= joint$1(this.el[0], 0, -0.32, 0.02)).add(g);
+    S.rq.copy(g.quaternion);
+    S.obj = g;
+    for (const n of ["anCima", "anBaixo", "anCordaC", "anCordaB", "anFlecha", "anPeca", "anFogo"]) S[n] = g.getObjectByName(n) ?? null;
+    S.uo = 0;
+    if (S.act && S.act.arma) S.act = null;
+    if (S.anCordaC) anCorda(S, fam, fam === "besta" ? 1 : 0, fam === "besta" ? 1 : 0);
+  };
+}
+/** Dobra os braços do arco e estica a corda até o ponto de encaixe. puxa 0..1 */
+function anCorda(S, fam, puxa, flecha) {
+  if (fam === "besta") {
+    const z = 0.31 - 0.27 * puxa;
+    S.anCordaC.position.set(0.165, 0.045, (0.31 + z) / 2);
+    S.anCordaB.position.set(-0.165, 0.045, (0.31 + z) / 2);
+    const L = Math.hypot(0.33, 0.31 - z), a = Math.atan2(0.31 - z, 0.33);
+    S.anCordaC.scale.y = S.anCordaB.scale.y = L;
+    S.anCordaC.rotation.set(0, -a, Math.PI / 2);
+    S.anCordaB.rotation.set(0, a, Math.PI / 2);
+    S.anFlecha.position.set(0, 0.055, z);
+    S.anFlecha.visible = flecha > 0.5;
+    return z;
+  }
+  const dobra = 0.05 + 0.34 * puxa, c = Math.cos(dobra), s = Math.sin(dobra);
+  S.anCima.rotation.x = -dobra;
+  S.anBaixo.rotation.x = dobra;
+  const ty = 0.09 + 0.53 * c - 0.1 * s, tz = -0.53 * s - 0.1 * c;
+  const nz = Math.min(tz, -0.13) - 0.44 * puxa;
+  const L = Math.hypot(ty, nz - tz), a = Math.atan2(nz - tz, ty);
+  S.anCordaC.position.set(0, ty / 2, (tz + nz) / 2);
+  S.anCordaB.position.set(0, -ty / 2, (tz + nz) / 2);
+  S.anCordaC.scale.y = S.anCordaB.scale.y = L;
+  S.anCordaC.rotation.x = -a;
+  S.anCordaB.rotation.x = a;
+  S.anFlecha.position.set(-0.035, 0, nz);
+  S.anFlecha.visible = flecha > 0.5;
+  return nz;
+}
+
+/* =====================================================================================================
+ * 2. Pose do jogador
+ * ===================================================================================================== */
+/* vetor de pose (espaço da coluna, já resolvido): */
+const AN_N = 24; /* 0-2 mão dir, 3-5 mão esq, 6-9 giro do objeto, 10-12 cotovelo dir, 13-15 cotovelo esq, 16 coluna x, 17 coluna y, 18 quadril y, 19 quadril giro, 20 passada, 21-23 origem do objeto */
+function anEstado(ch) {
+  return ch.an ??= {
+    act: null, u0: 0, u1: 0, uo: 0, ub: 0, uc: 0, d: new Float32Array(AN_N), f: new Float32Array(AN_N), n: new Float32Array(AN_N), fade: 1, chave: "",
+    rq: new Quaternion(), obj: null, puxa: 0, solta: 9, tiroT: 9, tiroDur: 1, mira: 0, dor: 0, dorL: 1, cai: 0, pouso: 0, pousoF: 0, morto: 0, anim: "idle", mount: 0, comida: null
+  };
+}
+/* Tabelas de golpe. Cada linha: [q, x, y, z, inclina, gira, rola, colunaX, colunaY, quadrilY, passada, jeito]
+ * x,y,z = origem do objeto no espaço da coluna (ombros em y 0.52, x ±0.32; frente = +z; direita = -x).
+ * inclina 0 = cabo para cima, 1.57 = cabo para a frente; gira > 0 = para a esquerda; rola = gira no próprio cabo.
+ * jeito do trecho que TERMINA na linha: 0 suave, 1 acelera (golpe), 2 freia. */
+const AN_CLIPES = {
+  porrete: { mao: 0, k: [
+    [0, -0.12, 0.2, 0.42, 0.5, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.27, -0.13, 0.72, 0.29, -0.9, 0.75, 0, -0.16, -0.4, 0.02, 0.2, 0],
+    [0.45, -0.04, 0.36, 0.45, 1.75, 0.05, 0, 0.36, 0.18, -0.07, 1, 1],
+    [0.6, -0.02, 0.24, 0.42, 2.15, -0.05, 0, 0.44, 0.25, -0.09, 1, 2],
+    [1, -0.12, 0.2, 0.42, 0.6, 0, 0, 0.05, 0, 0, 0, 0]] },
+  machado: { mao: 0, k: [
+    [0, -0.12, 0.2, 0.42, 0.7, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.27, -0.17, 0.62, 0.27, -0.55, 1.2, 0.5, -0.08, -0.6, 0.02, 0.2, 0],
+    [0.45, -0.07, 0.34, 0.46, 1.5, 0, 1.1, 0.26, 0.25, -0.06, 1, 1],
+    [0.62, 0.08, 0.24, 0.42, 1.65, 0.6, 1.3, 0.3, 0.5, -0.06, 1, 2],
+    [1, -0.12, 0.2, 0.42, 0.7, 0, 0, 0.05, 0, 0, 0, 0]] },
+  picareta: { mao: 0, k: [
+    [0, -0.08, 0.2, 0.42, 0.7, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.28, -0.1, 0.76, 0.3, -1, 0.6, 0, -0.22, -0.25, 0.03, 0.3, 0],
+    [0.45, 0, 0.3, 0.47, 1.95, 0, 0, 0.5, 0.05, -0.12, 1, 1],
+    [0.58, 0, 0.24, 0.45, 2.05, 0, 0, 0.54, 0.05, -0.13, 1, 2],
+    [1, -0.08, 0.2, 0.42, 0.7, 0, 0, 0.05, 0, 0, 0, 0]] },
+  espada: { mao: 0, livre: [0.3, 0.3, 0.32], k: [
+    [0, -0.3, 0.2, 0.4, 0.9, 0, 0, 0.04, 0, 0, 0, 0],
+    [0.26, -0.46, 0.74, 0.05, -0.75, 0.9, 0.4, -0.06, -0.55, 0, 0.3, 0],
+    [0.45, -0.1, 0.46, 0.52, 1.45, -0.05, 1.05, 0.2, 0.25, -0.05, 1, 1],
+    [0.62, 0.14, 0.26, 0.44, 1.8, 0.95, 1.3, 0.22, 0.6, -0.05, 1, 2],
+    [1, -0.3, 0.2, 0.4, 0.9, 0, 0, 0.04, 0, 0, 0, 0]] },
+  espada2: { mao: 0, livre: [0.34, 0.2, -0.05], k: [
+    [0, -0.1, 0.24, 0.42, 0.9, 0.3, 0, 0.04, 0.1, 0, 0, 0],
+    [0.26, 0.14, 0.48, 0.42, 1.2, 1.7, -1.4, 0, 0.6, 0, 0.3, 0],
+    [0.45, -0.16, 0.44, 0.53, 1.5, 0, -1.45, 0.16, -0.05, -0.05, 1, 1],
+    [0.62, -0.5, 0.42, 0.34, 1.45, -1.25, -1.45, 0.14, -0.5, -0.04, 1, 2],
+    [1, -0.3, 0.2, 0.4, 0.9, 0, 0, 0.04, 0, 0, 0, 0]] },
+  faca: { mao: 0, livre: [0.2, 0.42, 0.4], k: [
+    [0, -0.3, 0.26, 0.34, 1.2, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.25, -0.42, 0.34, 0.04, 1.55, 0.1, 0, 0.02, -0.5, -0.02, 0.3, 0],
+    [0.45, -0.08, 0.46, 0.57, 1.55, 0.05, 0, 0.2, 0.4, -0.05, 1, 1],
+    [0.6, -0.08, 0.46, 0.56, 1.55, 0.05, 0, 0.2, 0.4, -0.05, 1, 0],
+    [1, -0.3, 0.26, 0.34, 1.2, 0, 0, 0.05, 0, 0, 0, 0]] },
+  faca2: { mao: 0, livre: [0.24, 0.4, 0.36], k: [
+    [0, -0.3, 0.26, 0.34, 1.2, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.25, -0.42, 0.62, 0.12, 0.2, 0.7, 0.8, 0, -0.45, 0, 0.3, 0],
+    [0.45, -0.08, 0.44, 0.54, 1.5, 0.1, 1.3, 0.18, 0.2, -0.04, 1, 1],
+    [0.6, 0.14, 0.3, 0.44, 1.7, 0.9, 1.4, 0.2, 0.5, -0.04, 1, 2],
+    [1, -0.3, 0.26, 0.34, 1.2, 0, 0, 0.05, 0, 0, 0, 0]] },
+  lanca: { mao: 0, raiz: true, k: [
+    [0, -0.22, 0.2, 0, 1.35, 0.05, 0, 0.04, -0.7, 0, 0.3, 0],
+    [0.27, -0.24, 0.24, -0.2, 1.5, 0.08, 0, -0.04, -1.05, -0.04, 0.5, 0],
+    [0.45, -0.16, 0.4, 0.22, 1.56, 0.06, 0, 0.18, -0.75, -0.08, 1.3, 1],
+    [0.6, -0.16, 0.4, 0.2, 1.58, 0.06, 0, 0.18, -0.75, -0.08, 1.3, 0],
+    [1, -0.22, 0.2, 0, 1.35, 0.05, 0, 0.04, -0.7, 0, 0.3, 0]] },
+  arremesso: { mao: 0, livre: [0.12, 0.3, 0.25], raiz: true, semObj: true, k: [
+    [0, -0.4, 0.86, -0.12, 1.45, 0.05, 0, -0.1, -0.9, 0, 0.6, 0],
+    [0.14, -0.4, 0.88, -0.14, 1.45, 0.05, 0, -0.12, -0.95, 0, 0.6, 0],
+    [0.38, -0.18, 0.7, 0.55, 1.6, 0, 0, 0.26, 0.2, -0.05, 1, 1],
+    [0.62, 0.06, 0.2, 0.46, 2.2, 0.3, 0, 0.4, 0.45, -0.07, 1, 2],
+    [1, -0.24, 0.1, 0.3, 1.8, 0, 0, 0.06, 0, 0, 0, 0]] },
+  punho: { mao: 0, livre: [0.18, 0.42, 0.3], k: [
+    [0, -0.2, 0.42, 0.3, 0, 0, 0, 0.05, -0.1, 0, 0, 0],
+    [0.24, -0.34, 0.38, 0.06, 0, 0, 0, 0.02, -0.5, -0.02, 0.4, 0],
+    [0.45, -0.05, 0.5, 0.58, 0, 0, 0, 0.16, 0.5, -0.04, 1, 1],
+    [0.56, -0.05, 0.5, 0.57, 0, 0, 0, 0.16, 0.5, -0.04, 1, 0],
+    [1, -0.2, 0.42, 0.3, 0, 0, 0, 0.05, 0, 0, 0, 0]] },
+  punho2: { mao: 1, livre: [-0.18, 0.42, 0.3], k: [
+    [0, 0.2, 0.42, 0.3, 0, 0, 0, 0.05, 0.1, 0, 0, 0],
+    [0.24, 0.34, 0.38, 0.06, 0, 0, 0, 0.02, 0.5, -0.02, 0.4, 0],
+    [0.45, 0.05, 0.5, 0.58, 0, 0, 0, 0.16, -0.5, -0.04, 1, 1],
+    [0.56, 0.05, 0.5, 0.57, 0, 0, 0, 0.16, -0.5, -0.04, 1, 0],
+    [1, 0.2, 0.42, 0.3, 0, 0, 0, 0.05, 0, 0, 0, 0]] },
+  tocha: { mao: 1, livre: [-0.28, 0.3, 0.3], k: [
+    [0, 0.26, 0.3, 0.4, 0.4, 0, 0, 0.04, 0, 0, 0, 0],
+    [0.26, 0.46, 0.7, 0.12, -0.3, -0.6, 0, -0.04, 0.5, 0, 0.3, 0],
+    [0.45, 0.08, 0.46, 0.53, 1.35, 0, 0, 0.18, -0.25, -0.05, 1, 1],
+    [0.62, -0.12, 0.34, 0.46, 1.5, -0.7, 0, 0.2, -0.5, -0.05, 1, 2],
+    [1, 0.26, 0.3, 0.4, 0.4, 0, 0, 0.04, 0, 0, 0, 0]] },
+  escudo: { mao: 1, livre: [-0.26, 0.3, 0.3], k: [
+    [0, 0.2, 0.4, 0.34, 0, 0, 0, 0.05, 0, 0, 0, 0],
+    [0.25, 0.26, 0.42, 0.16, 0, 0, 0, 0, 0.45, -0.03, 0.4, 0],
+    [0.45, -0.02, 0.48, 0.55, 0, 0, 0, 0.22, -0.55, -0.07, 1.2, 1],
+    [0.6, -0.02, 0.48, 0.54, 0, 0, 0, 0.22, -0.55, -0.07, 1.2, 0],
+    [1, 0.2, 0.4, 0.34, 0, 0, 0, 0.05, 0, 0, 0, 0]] },
+  /* colher com as mãos: puxa folhas e galhos, uma mão de cada vez */
+  colher: { mao: 0, livre: [0.14, 0.3, 0.44], semObj: true, k: [
+    [0, -0.14, 0.28, 0.44, 0, 0, 0, 0.3, 0, -0.06, 0.4, 0],
+    [0.4, -0.1, 0.42, 0.56, 0, 0, 0, 0.4, 0.2, -0.08, 0.5, 0],
+    [0.55, -0.1, 0.42, 0.56, 0, 0, 0, 0.42, 0.2, -0.09, 0.5, 0],
+    [0.8, -0.24, 0.14, 0.3, 0, 0, 0, 0.22, -0.2, -0.04, 0.4, 1],
+    [1, -0.14, 0.28, 0.44, 0, 0, 0, 0.3, 0, -0.06, 0.4, 0]] },
+  oferecer: { mao: 0, livre: [0.12, 0.3, 0.5], semObj: true, k: [
+    [0, -0.12, 0.2, 0.36, 0, 0, 0, 0.1, 0, 0, 0, 0],
+    [0.45, -0.12, 0.34, 0.54, 0, 0, 0, 0.26, 0, -0.04, 0.4, 0],
+    [0.7, -0.12, 0.34, 0.54, 0, 0, 0, 0.26, 0, -0.04, 0.4, 0],
+    [1, -0.12, 0.2, 0.36, 0, 0, 0, 0.08, 0, 0, 0, 0]] },
+  /* cortar carne ou couro: agachado, faca indo e voltando */
+  cortar: { mao: 0, livre: [0.14, 0.02, 0.5], ciclos: 0.4, k: [
+    [0, -0.18, 0.12, 0.36, 2.1, 0.2, 0, 0.62, 0, -0.26, 0.9, 0],
+    [0.5, -0.08, 0.06, 0.52, 2.1, 0.2, 0, 0.66, 0.1, -0.27, 0.9, 0],
+    [1, -0.18, 0.12, 0.36, 2.1, 0.2, 0, 0.62, 0, -0.26, 0.9, 0]] },
+  /* fabricar: a esquerda firma a peça, a direita bate de leve */
+  fabricar: { mao: 0, livre: [0.09, 0.14, 0.45], extra: "martelinho", ciclos: 0.42, k: [
+    [0, -0.12, 0.36, 0.4, 0.35, 0.3, 0, 0.26, 0.02, -0.03, 0.2, 0],
+    [0.3, -0.14, 0.46, 0.34, 0.05, 0.3, 0, 0.2, -0.05, -0.02, 0.2, 0],
+    [0.55, -0.06, 0.24, 0.45, 1.5, 0.35, 0, 0.3, 0.05, -0.04, 0.2, 1],
+    [0.7, -0.06, 0.24, 0.45, 1.45, 0.35, 0, 0.3, 0.05, -0.04, 0.2, 0],
+    [1, -0.12, 0.36, 0.4, 0.35, 0.3, 0, 0.26, 0.02, -0.03, 0.2, 0]] },
+  martelar: { mao: 0, livre: [0.14, 0.22, 0.5], extra: "martelo", ciclos: 0.55, k: [
+    [0, -0.2, 0.42, 0.4, 0.4, 0.2, 0, 0.14, 0, 0, 0.5, 0],
+    [0.32, -0.34, 0.76, 0.14, -0.6, 0.6, 0, -0.06, -0.35, 0.01, 0.5, 0],
+    [0.55, -0.05, 0.36, 0.5, 1.6, 0.15, 0, 0.3, 0.12, -0.06, 0.8, 1],
+    [0.68, -0.05, 0.38, 0.5, 1.5, 0.15, 0, 0.3, 0.12, -0.06, 0.8, 0],
+    [1, -0.2, 0.42, 0.4, 0.4, 0.2, 0, 0.14, 0, 0, 0.5, 0]] },
+  comer: { mao: 0, livre: null, extra: "comida", ciclos: 0.5, k: [
+    [0, -0.16, 0.5, 0.42, 0, 0, 0, 0.06, 0, 0, 0, 0],
+    [0.4, -0.06, 0.66, 0.36, 0, 0, 0, 0.02, 0.05, 0, 0, 0],
+    [0.62, -0.06, 0.67, 0.35, 0, 0, 0, 0.02, 0.05, 0, 0, 0],
+    [1, -0.16, 0.5, 0.42, 0, 0, 0, 0.06, 0, 0, 0, 0]] },
+  beber: { mao: 0, semObj: true, concha: true, k: [
+    [0, -0.09, 0, 0.46, 0, 0, 0, 0.6, 0, -0.18, 0.6, 0],
+    [0.32, -0.09, -0.04, 0.5, 0, 0, 0, 0.78, 0, -0.28, 0.8, 0],
+    [0.6, -0.09, 0.64, 0.33, 0, 0, 0, 0.12, 0, -0.04, 0.4, 0],
+    [0.85, -0.09, 0.66, 0.31, 0, 0, 0, -0.1, 0, 0, 0.2, 0],
+    [1, -0.12, 0.3, 0.4, 0, 0, 0, 0, 0, 0, 0, 0]] },
+  /* cair na água: braços juntos à frente da cabeça */
+  mergulho: { mao: 0, livre: [0.1, 0.92, 0.3], semObj: true, k: [
+    [0, -0.1, 0.92, 0.3, 0, 0, 0, 0.35, 0, 0, 0, 0],
+    [0.6, -0.1, 0.92, 0.3, 0, 0, 0, 0.3, 0, 0, 0, 0],
+    [1, -0.2, 0.6, 0.45, 0, 0, 0, 0.1, 0, 0, 0, 0]] },
+  montar: { mao: 0, livre: [0.12, 0.34, 0.5], semObj: true, k: [
+    [0, -0.12, 0.4, 0.52, 0, 0, 0, 0.5, 0.3, 0.16, 0, 0],
+    [0.6, -0.12, 0.26, 0.48, 0, 0, 0, 0.3, 0, -0.04, 0, 0],
+    [1, -0.1, 0.2, 0.42, 0, 0, 0, 0.1, 0, 0, 0, 0]] }
+};
+for (const n in AN_CLIPES) {
+  const c = AN_CLIPES[n];
+  c.nome = n;
+  c.k = c.k.map((l) => new Float32Array(l));
+}
+const AN_ALT = { espada: "espada2", faca: "faca2", punho: "punho2" };
+const AN_L = new Float32Array(12);
+function anTabela(k, q) {
+  let i = 1;
+  while (i < k.length - 1 && k[i][0] < q) i++;
+  const a = k[i - 1], b = k[i], x = anFaixa(q, a[0], b[0]), e = b[11] === 1 ? Math.pow(x, 1.7) : b[11] === 2 ? 1 - (1 - x) * (1 - x) : anSuave(x);
+  for (let j = 1; j < 11; j++) AN_L[j] = a[j] + (b[j] - a[j]) * e;
+}
+/** Peças pequenas que aparecem só durante a ação (martelo, comida). Uma de cada, criadas na primeira vez. */
+function anExtra(ch, S, qual) {
+  let E = S.extras ??= {};
+  if (!E[qual]) {
+    const g = new Group(), wood = mat(PAL.woodDark), pedra = mat(9276034);
+    if (qual === "comida") {
+      AN.matComida ??= new MeshLambertMaterial({ color: 13140558 });
+      const m = new Mesh(BOX$1, AN.matComida);
+      m.scale.set(0.15, 0.13, 0.16);
+      m.position.set(0.04, 0.1, 0.03);
+      g.add(m);
+    } else {
+      const k = qual === "martelo" ? 1.25 : 1;
+      g.add(box$1(wood, 0.04 * k, 0.34 * k, 0.04 * k, 0, 0.1 * k, 0), box$1(pedra, 0.09 * k, 0.09 * k, 0.17 * k, 0, 0.27 * k, 0));
+      bake(g);
+    }
+    g.visible = false;
+    (ch.anMao ??= joint$1(ch.el[0], 0, -0.32, 0.02)).add(g);
+    E[qual] = g;
+  }
+  return E[qual];
+}
+/** Começa uma ação do personagem. */
+function anToca(ch, nome, dur, o) {
+  if (!ch?.v2 || AN.off) return;
+  const c = AN_CLIPES[nome];
+  if (!c) return;
+  const S = anEstado(ch), a = S.act;
+  if (a && a.t < 0.12 && a.c.nome.replace("2", "") === nome.replace("2", "")) {
+    if (dur) a.dur = dur;
+    return;
+  }
+  const n = a ?? (S.actObj ??= { c: null, t: 0, dur: 1, arma: false });
+  n.c = c;
+  n.t = 0;
+  n.dur = Math.max(0.12, dur || 0.5);
+  n.arma = !!(o && o.arma);
+  S.act = n;
+  S.vez = (S.vez | 0) + 1;
+}
+/** Golpe com o que está na mão (alternando o lado em armas leves). */
+function anGolpe(ch, dur) {
+  const f = anFamilia(ch.held), base = AN_CLIPES[f] ? f : f === "arco" || f === "zarabatana" || AN_TIRO[f] ? "punho" : "punho";
+  const S = anEstado(ch), alt = AN_ALT[base];
+  S.lado = !S.lado;
+  if (AN_TIRO[f] || f === "arco") return anToca(ch, "coronhada", dur, { arma: true });
+  anToca(ch, alt && !S.lado ? alt : base, dur, { arma: true });
+}
+AN_CLIPES.coronhada = { nome: "coronhada", mao: 0, coronha: true, k: [
+  [0, -0.1, 0.24, 0.4, 0, 0.5, 0, 0.05, 0, 0, 0, 0],
+  [0.25, -0.16, 0.36, 0.26, -0.3, 0.9, 0, 0, -0.45, 0, 0.3, 0],
+  [0.45, 0, 0.42, 0.5, -0.2, 1.4, 0, 0.2, 0.5, -0.05, 1, 1],
+  [0.6, 0, 0.42, 0.48, -0.2, 1.4, 0, 0.2, 0.5, -0.05, 1, 0],
+  [1, -0.1, 0.24, 0.4, 0, 0.5, 0, 0.05, 0, 0, 0, 0]].map((l) => new Float32Array(l)) };
+
+/** Cinemática inversa: leva a mão i até (tx,ty,tz) no espaço da coluna, cotovelo apontando para (px,py,pz). */
+function anIK(ch, i, tx, ty, tz, px, py, pz, w) {
+  const L1 = 0.3, L2 = 0.32, sh = ch.sh[i], u = AN_V[0].set(tx, ty, tz).sub(sh.position);
+  const d = clamp(u.length(), 0.14, L1 + L2 - 4e-3);
+  u.normalize();
+  const cosB = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1), dobra = Math.PI - Math.acos(cosB);
+  /* base local: direção ombro->mão com o cotovelo dobrado, e o lado para onde o cotovelo sai */
+  const hy = -L1 - L2 * Math.cos(dobra), hz = L2 * Math.sin(dobra), h = Math.hypot(hy, hz) || 1;
+  const a = AN_V[1].set(0, hy / h, hz / h), b = AN_V[2].set(0, -hz / h, hy / h);
+  if (b.y > 0) b.negate();
+  /* b é perpendicular a "a" no plano da dobra, do lado do cotovelo (0,-L1,0) */
+  const p = AN_V[3].set(px, py, pz), k = p.dot(u);
+  p.addScaledVector(u, -k);
+  if (p.lengthSq() < 1e-5) p.set(0, -1, 0).addScaledVector(u, u.y);
+  p.normalize();
+  AN_M.makeBasis(a, b, AN_V[4].crossVectors(a, b));
+  const q0 = AN_Q[0].setFromRotationMatrix(AN_M);
+  AN_M.makeBasis(u, p, AN_V[4].crossVectors(u, p));
+  const q1 = AN_Q[1].setFromRotationMatrix(AN_M).multiply(q0.invert());
+  if (w >= 1) sh.quaternion.copy(q1);
+  else sh.quaternion.slerp(q1, w);
+  ch.el[i].rotation.x += (-dobra - ch.el[i].rotation.x) * Math.min(1, w);
+}
+/** A pose da vez: preenche S.n e devolve os pesos desejados em S.w (mão dir, mão esq, objeto, corpo, cabeça na mira). */
+const AN_W = { m0: 0, m1: 0, o: 0, b: 0, c: 0, mao: 0, vel: 12 };
+const AN_Q9 = new Quaternion(), AN_P = new Vector3();
+function anPoe(n, i, v) {
+  n[i] = v.x;
+  n[i + 1] = v.y;
+  n[i + 2] = v.z;
+}
+/** Resolve a pose no espaço da coluna. o = origem do objeto (AN_V[5]), q = giro (AN_Q[2]) no quadro escolhido;
+ *  se raiz, converte de "corpo + mira" para a coluna. g0/g1 = pontos das mãos no objeto; livre = outra mão solta. */
+function anResolve(ch, S, mao, g0, g1, livre, raiz, pitch, yaw, piv) {
+  const n = S.n, o = AN_V[5], q = AN_Q[2], A = AN_V[6], B = AN_V[7];
+  A.set(g0[0], g0[1], g0[2]).applyQuaternion(q).add(o);
+  if (g1) B.set(g1[0], g1[1], g1[2]).applyQuaternion(q).add(o);
+  else if (livre) B.set(livre[0], livre[1], livre[2]);
+  if (raiz) {
+    /* mira: gira tudo em volta do pescoço/ombro; depois desfaz o giro do quadril e da coluna */
+    const m = AN_Q[3].setFromEuler(AN_E.set(-pitch, yaw, 0));
+    const inv = AN_Q[4].copy(ch.hips.quaternion).multiply(ch.spine.quaternion).invert();
+    const c = AN_P.set(0, piv, 0);
+    A.sub(c).applyQuaternion(m).add(c).applyQuaternion(inv);
+    B.sub(c).applyQuaternion(m).add(c).applyQuaternion(inv);
+    o.sub(c).applyQuaternion(m).add(c).applyQuaternion(inv);
+    q.premultiply(m).premultiply(inv);
+  }
+  anPoe(n, mao ? 3 : 0, A);
+  anPoe(n, mao ? 0 : 3, B);
+  anPoe(n, 21, o);
+  n[6] = q.x;
+  n[7] = q.y;
+  n[8] = q.z;
+  n[9] = q.w;
+}
+function anPolos(ch, S, raiz, ax, ay, az, bx, by, bz) {
+  const n = S.n, A = AN_V[6].set(ax, ay, az), B = AN_V[7].set(bx, by, bz);
+  if (raiz) {
+    const inv = AN_Q[4].copy(ch.hips.quaternion).multiply(ch.spine.quaternion).invert();
+    A.applyQuaternion(inv);
+    B.applyQuaternion(inv);
+  }
+  anPoe(n, 10, A);
+  anPoe(n, 13, B);
+}
+/** Corpo primeiro (coluna, quadril, passada), porque a mira é resolvida em cima dele. */
+function anCorpo(ch, S, dt, sx, sy, hy, hg, ln, peso, fp, parado) {
+  const tiro = S.tiroT < 0.05 && peso > 0, k = tiro ? 1 : 1 - Math.exp(-26 * dt), D = S.corpo ??= new Float32Array(5);
+  if (tiro) S.ub = 1;
+  if (AN.bruco && S.local) peso = 0; // deitado no jacaré: a coluna é da montaria
+  S.ub = anSobe(S.ub, peso, dt * 9);
+  if (fp) {
+    sx *= 0.3;
+    hy *= 0.3;
+  }
+  if (peso > 0) {
+    if (S.ub < 0.2) D[0] = sx, D[1] = sy, D[2] = hy, D[3] = hg, D[4] = ln;
+    D[0] += (sx - D[0]) * k;
+    D[1] += (sy - D[1]) * k;
+    D[2] += (hy - D[2]) * k;
+    D[3] += (hg - D[3]) * k;
+    D[4] += (ln - D[4]) * k;
+  }
+  if (S.ub <= 0) return;
+  const w = anSuave(S.ub), x0 = ch.spine.rotation.x, y0 = ch.spine.rotation.y;
+  ch.spine.rotation.x = lerp(x0, D[0], w);
+  ch.spine.rotation.y = lerp(y0, D[1], w);
+  ch.head.rotation.x -= (ch.spine.rotation.x - x0) * 0.6;
+  ch.head.rotation.y -= (ch.spine.rotation.y - y0) * 0.85 + D[3] * w;
+  ch.hips.rotation.y += D[3] * w;
+  if (!parado) return;
+  const l = D[4] * w, h = Math.max(0, -D[2]) * w;
+  ch.hips.position.y += D[2] * w - 0.03 * l;
+  /* pernas: a esquerda dá o passo à frente, a direita firma atrás; agachar dobra as duas */
+  const a = Math.min(1.3, h * 3.2);
+  ch.hip[1].rotation.x += -0.5 * l - a;
+  ch.kn[1].rotation.x += 0.42 * l + a * 1.75;
+  ch.hip[0].rotation.x += 0.36 * l - a * 0.75;
+  ch.kn[0].rotation.x += 0.12 * l + a * 1.55;
+  ch.flapF.rotation.x = Math.min(0, ch.hip[1].rotation.x, ch.hip[0].rotation.x) * 0.9;
+  ch.flapB.rotation.x = Math.max(0, ch.hip[1].rotation.x, ch.hip[0].rotation.x) * 0.9;
+}
+/**
+ * Pose por cima de tudo. C = contexto do jogador local (ou o contexto fixo dos outros).
+ * C: { local, fp, pitch, yaw, puxando, puxa, mirando, lanca, defende, montado, nada }
+ */
+const AN_CTX = { local: false, fp: false, pitch: 0, yaw: 0, puxando: false, puxa: 0, mirando: false, lanca: false, defende: false, montado: null, nada: false };
+const AN_CTX0 = { ...AN_CTX };
+const AN_G0 = [0, 0, 0], AN_G1 = [0, 0, 0], AN_LV = [0, 0, 0], AN_ZERO = [0, 0, 0];
+function anPersonagem(ch, dt, C) {
+  const S = anEstado(ch), fam = anFamilia(ch.held), obj = ch.heldObj, W = AN_W;
+  W.m0 = W.m1 = W.o = W.b = W.c = W.mao = 0;
+  W.vel = 12;
+  S.solta += dt;
+  S.tiroT += dt;
+  let chave = "", nome = "", rep = 0;
+  const nada = C.nada, parado = (S.anim === "idle" || S.anim === "work" || S.anim === "build" || S.anim === "talk") && !C.montado;
+  const pega = AN_PEGA[fam];
+  const n = S.n;
+  let act = S.act;
+  if (act) {
+    act.t += dt;
+    if (act.t >= act.dur) act = S.act = null;
+  }
+  if (S.puxaT > 0) S.puxaT -= dt;
+  else if (S.soltaEm) S.soltaEm = false, S.solta = 0;
+  const puxando = C.puxando || S.puxaT > 0;
+  if (S.dor > 0) S.dor = Math.max(0, S.dor - dt / 0.34);
+  if (act) {
+    /* ---------- golpes e ações por tabela ---------- */
+    const c = act.c, q = act.t / act.dur;
+    nome = c.nome;
+    chave = nome + "#" + S.vez;
+    if (c.ciclos) {
+      const ciclos = Math.max(1, Math.round(act.dur / c.ciclos));
+      rep = q * ciclos % 1;
+      anTabela(c.k, rep);
+    } else anTabela(c.k, q);
+    const L = AN_L, fim = anFaixa(q, 0.86, 1);
+    if (C.fp) {
+      /* 1ª pessoa: o golpe passa dentro da visão */
+      if (c.extra === "comida" || c.concha) L[2] -= 0.24, L[3] += 0.12;
+      else L[2] += c.raiz || fam === "faca" ? 0.07 : 0.2, L[3] += 0.05;
+    }
+    const raiz = !!c.raiz, mv = C.montado ? 0 : 1;
+    anCorpo(ch, S, dt, L[7], raiz && C.yaw ? L[8] + C.yaw : L[8], L[9] * mv, 0, L[10], fim > 0.5 ? 0 : 1, C.fp, parado);
+    const pg = c.semObj || c.extra ? null : c.coronha ? pega : AN_PEGA[fam] ?? AN_PEGA.punho;
+    AN_V[5].set(L[1], L[2], L[3]);
+    AN_Q[2].setFromEuler(AN_E.set(L[4], L[5], 0)).multiply(AN_Q[3].setFromAxisAngle(AN_Y, L[6]));
+    let lv = c.livre ?? null;
+    if (c.concha) lv = (AN_LV[0] = -L[1], AN_LV[1] = L[2], AN_LV[2] = L[3], AN_LV);
+    const g1 = pg ? pg[1] : null;
+    anResolve(ch, S, c.mao, pg ? pg[0] : AN_ZERO, g1, lv, raiz, raiz ? C.pitch * 0.8 : 0, raiz ? C.yaw : 0, 0.52);
+    if (nome === "arremesso") anPolos(ch, S, true, -0.8, 0.1, -0.6, 0.6, -0.8, 0);
+    else if (q > 0.12 && q < 0.4 && !c.ciclos && L[2] > 0.45) anPolos(ch, S, false, -1, 0.1, -0.2, 0.8, -0.3, 0.4);
+    else anPolos(ch, S, false, -0.6, -1, -0.2, 0.6, -1, -0.2);
+    const w = fim > 0.5 ? 0 : 1;
+    if (c.mao) W.m1 = w, W.m0 = lv && !C.montado ? w : 0;
+    else W.m0 = w, W.m1 = g1 || lv ? w : 0;
+    if (C.montado && !g1 && !c.concha) W.m1 = c.mao ? w : 0;
+    W.o = pg && obj && (c.mao === 1) === AN_ESQ.has(ch.held) ? w : 0;
+    W.mao = c.mao;
+    W.vel = 16;
+    if (c.extra && !S.temExtra) S.temExtra = c.extra;
+    if (nome === "comer") ch.head.rotation.x += Math.sin(rep * TAU * 2) * 0.05 * (rep > 0.5 ? 1 : 0.2);
+    if (nome === "beber") ch.head.rotation.x -= 0.35 * anFaixa(q, 0.5, 0.7) * (1 - fim);
+  } else if (nada) {
+    anCorpo(ch, S, dt, 0, 0, 0, 0, 0, 0, C.fp, false);
+  } else if (fam === "arco" && obj && (puxando || S.solta < 0.55)) {
+    /* ---------- arco: a esquerda empurra, a direita puxa a corda até o queixo ---------- */
+    chave = "arco";
+    const solto = !puxando, r = S.solta;
+    if (!solto) S.puxa = S.puxaT > 0 && !C.puxando ? Math.min(1, S.puxa + dt / S.puxaDur) : C.puxa;
+    const p = anSuave(S.puxa) * 0.55 + S.puxa * 0.45, yc = -0.34 - 0.74 * p;
+    const volta = solto ? anFaixa(r, 0.3, 0.55) : 0;
+    anCorpo(ch, S, dt, 0.04 - C.pitch * 0.3, yc + C.yaw - (-0.3), 0, -0.3, 0.45, volta > 0.6 ? 0 : 1, C.fp, parado);
+    const treme = !solto && S.puxa >= 1 ? Math.sin(ch.t * 34) * 0.004 : 0;
+    const coice = solto ? Math.exp(-r * 9) : 0;
+    AN_V[5].set(0.02, 0.555 + treme, 0.55 + 0.27 * p + coice * 0.03);
+    AN_Q[2].setFromEuler(AN_E.set(solto ? 0.3 * anSuave(r / 0.12) * (1 - volta) : 0, 0, 0)).multiply(AN_Q[3].setFromAxisAngle(AN_Z, 0.2));
+    let nz;
+    if (solto) nz = anCorda(S, fam, Math.max(0, S.puxa * 0.12 * Math.cos(r * 60) * Math.exp(-r * 12)), 0);
+    else nz = anCorda(S, fam, S.puxa, 1);
+    if (solto) {
+      /* a mão da corda abre e recua até atrás do ombro */
+      const z = 0.55 + 0.27 * p - 0.13 - 0.44 * S.puxa, k = anSuave(r / 0.14);
+      AN_LV[0] = -0.02 - 0.16 * k;
+      AN_LV[1] = 0.555;
+      AN_LV[2] = z - 0.16 * k;
+      anResolve(ch, S, 1, AN_ZERO, null, AN_LV, true, C.pitch, C.yaw, 0.54);
+    } else {
+      AN_G1[0] = -0.02;
+      AN_G1[1] = 0;
+      AN_G1[2] = nz;
+      anResolve(ch, S, 1, AN_ZERO, AN_G1, null, true, C.pitch, C.yaw, 0.54);
+    }
+    anPolos(ch, S, true, -0.8, 0.35, -0.6, 0.5, -0.8, 0);
+    W.m0 = W.m1 = W.o = volta > 0.4 ? 0 : 1;
+    W.c = W.o;
+    W.mao = 1;
+    W.vel = 14;
+  } else if (AN_TIRO[fam] && obj) {
+    /* ---------- besta, espingarda, rifle: no ombro para mirar; atravessada no peito para andar ---------- */
+    const T = S.tiroT, dur = S.tiroDur, q = T / dur, mira = C.mirando || T < dur + 0.9;
+    chave = mira ? "mira" : "porte";
+    let g0 = pega[0], g1 = pega[1], puxa = 1;
+    AN_G0[0] = g0[0], AN_G0[1] = g0[1], AN_G0[2] = g0[2];
+    AN_G1[0] = g1[0], AN_G1[1] = g1[1], AN_G1[2] = g1[2];
+    if (mira) {
+      let coice = 0, sobe = 0, baixa = 0, peca = 0;
+      if (T < dur) {
+        coice = T < 0.05 ? T / 0.05 : Math.exp(-(T - 0.05) * 9);
+        sobe = coice * (fam === "besta" ? 0.05 : 0.2);
+        if (fam === "besta") {
+          baixa = anSuave(anFaixa(q, 0.2, 0.36)) * (1 - anSuave(anFaixa(q, 0.8, 0.96)));
+          puxa = q < 0.42 ? 0 : anSuave(anFaixa(q, 0.42, 0.68));
+        } else {
+          baixa = 0.35 * anSuave(anFaixa(q, 0.25, 0.38)) * (1 - anSuave(anFaixa(q, 0.72, 0.9)));
+          peca = anSuave(anFaixa(q, 0.38, 0.5)) * (1 - anSuave(anFaixa(q, 0.55, 0.68)));
+        }
+      }
+      const besta = fam === "besta", rifle = fam === "rifle";
+      if (besta) {
+        const z = 0.31 - 0.27 * puxa;
+        if (T < dur && q > 0.34 && q < 0.72) {
+          /* a direita larga o gatilho e puxa a corda para trás */
+          const e = anSuave(anFaixa(q, 0.34, 0.42)) * (1 - anSuave(anFaixa(q, 0.68, 0.72)));
+          AN_G0[1] = lerp(g0[1], 0.07, e);
+          AN_G0[2] = lerp(g0[2], z, e);
+        }
+        anCorda(S, fam, puxa, T < dur && q < 0.74 ? 0 : 1);
+      } else {
+        S.anPeca.position.z = -0.12 * peca;
+        if (rifle) {
+          AN_G0[0] = lerp(g0[0], -0.07, peca);
+          AN_G0[1] = lerp(g0[1], 0.02, peca);
+          AN_G0[2] = lerp(g0[2], 0.02 - 0.12 * peca, peca);
+        } else AN_G1[2] -= 0.12 * peca;
+        S.anFogo.visible = T < 0.06;
+      }
+      anCorpo(ch, S, dt, 0.06 - C.pitch * 0.3 - coice * 0.1, -0.62 + C.yaw + 0.2 - coice * 0.08, -0.01, -0.2, 0.7, 1, C.fp, parado);
+      AN_V[5].set(-0.185 + 0.05 * baixa, 0.6 - baixa * 0.24, 0.36 - coice * 0.09 - 0.04 * baixa);
+      AN_Q[2].setFromEuler(AN_E.set(-sobe + baixa * (besta ? 0.55 : 0.5), baixa * 0.25, 0));
+      anResolve(ch, S, 0, AN_G0, AN_G1, null, true, C.pitch, C.yaw, 0.54);
+      anPolos(ch, S, true, -0.9, -0.5, -0.3, 0.3, -1, 0);
+      W.c = 1 - baixa;
+    } else {
+      if (fam === "besta") anCorda(S, fam, 1, 1);
+      else S.anPeca.position.z = 0, S.anFogo.visible = false;
+      const corre = S.anim === "run", s = Math.sin(ch.phase) * (S.anim === "walk" || corre ? 1 : 0);
+      anCorpo(ch, S, dt, 0, 0, 0, 0, 0, 0, C.fp, false);
+      AN_V[5].set(-0.17 + s * 0.02, (C.fp ? 0.36 : 0.14) + Math.abs(s) * 0.02, C.fp ? 0.42 : 0.34);
+      AN_Q[2].setFromEuler(AN_E.set(C.fp ? -0.1 : 0.42, C.fp ? 0.25 : 0.95, 0));
+      anResolve(ch, S, 0, AN_G0, AN_G1, null, false, 0, 0, 0);
+      anPolos(ch, S, false, -0.8, -0.7, -0.5, 0.7, -0.9, 0);
+      W.vel = 8;
+    }
+    W.m0 = W.m1 = W.o = 1;
+  } else if (fam === "zarabatana" && obj && (S.tiroT < 1.15 || C.mirando)) {
+    /* ---------- zarabatana: as duas mãos junto da boca; enche o peito e sopra ---------- */
+    chave = "sopro";
+    const T = S.tiroT, sopro = T < 0.5 ? Math.exp(-T * 7) : 0;
+    anCorpo(ch, S, dt, -0.02 - C.pitch * 0.25 + sopro * 0.16, C.yaw, 0, 0, 0.4, T < 1 || C.mirando ? 1 : 0, C.fp, parado);
+    AN_V[5].set(0, C.fp ? 0.52 : 0.7, 0.24 + 0.4 + sopro * 0.03);
+    AN_Q[2].setFromEuler(AN_E.set(Math.PI / 2, 0, 0));
+    AN_G0[0] = -0.05, AN_G0[1] = -0.27, AN_G0[2] = 0.03;
+    AN_G1[0] = 0.05, AN_G1[1] = -0.1, AN_G1[2] = 0.03;
+    anResolve(ch, S, 0, AN_G0, AN_G1, null, true, C.pitch, C.yaw, 0.62);
+    anPolos(ch, S, true, -1, -0.5, 0.1, 1, -0.5, 0.1);
+    W.m0 = W.m1 = W.o = W.c = T < 1.05 || C.mirando ? 1 : 0;
+    W.vel = 18;
+  } else if (fam === "lanca" && obj && C.lanca) {
+    /* ---------- lança erguida para arremessar ---------- */
+    chave = "lanca_mira";
+    const e = Math.min(1, C.puxa);
+    anCorpo(ch, S, dt, -0.08 - 0.08 * e - C.pitch * 0.2, -0.55 - 0.4 * e + C.yaw, 0, 0, 0.7, 1, C.fp, parado);
+    AN_V[5].set(-0.4, 0.84, -0.02 - 0.16 * e);
+    AN_Q[2].setFromEuler(AN_E.set(1.5, 0.05, 0));
+    AN_LV[0] = 0.1, AN_LV[1] = 0.56, AN_LV[2] = 0.75;
+    AN_G0[0] = 0, AN_G0[1] = 0.3, AN_G0[2] = 0;
+    AN_V[5].z -= 0.3;
+    anResolve(ch, S, 0, AN_G0, null, AN_LV, true, C.pitch, C.yaw, 0.6);
+    anPolos(ch, S, true, -1, 0, -0.5, 0.3, -1, 0);
+    W.m0 = W.o = 1;
+    W.m1 = C.defende ? 0 : 1;
+  } else if (C.montado) {
+    /* ---------- montado: mãos na rédea (a da arma fica livre) ---------- */
+    chave = "redea";
+    anCorpo(ch, S, dt, 0, 0, 0, 0, 0, 0, C.fp, false);
+    const bal = Math.sin(C.montado.bob) * Math.min(0.03, Math.abs(C.montado.v) * 0.005);
+    AN_V[5].set(-0.09, 0.14 + bal, 0.42);
+    AN_LV[0] = 0.09, AN_LV[1] = 0.14 + bal, AN_LV[2] = 0.42;
+    AN_Q[2].identity();
+    anResolve(ch, S, 0, AN_ZERO, null, AN_LV, false, 0, 0, 0);
+    anPolos(ch, S, false, -1, -0.8, -0.3, 1, -0.8, -0.3);
+    W.m0 = obj && !AN_ESQ.has(ch.held) ? 0 : 1;
+    W.m1 = obj && AN_ESQ.has(ch.held) ? 0 : 1;
+    if (C.montado.T?.prone) W.m0 = W.m1 = 0;
+  } else if (C.fp && obj && pega && S.anim !== "jump") {
+    /* ---------- 1ª pessoa: arma erguida dentro da visão ---------- */
+    chave = "fp";
+    anCorpo(ch, S, dt, 0, 0, 0, 0, 0, 0, true, false);
+    const s = Math.sin(ch.phase) * (S.anim === "idle" ? 0 : 1);
+    const esq = AN_ESQ.has(ch.held), duas = pega[1] && fam !== "zarabatana" && fam !== "lanca";
+    AN_V[5].set((esq ? 0.24 : duas ? -0.14 : -0.24) + s * 0.012, (fam === "lanca" ? 0.3 : 0.36) + Math.abs(s) * 0.015, 0.5);
+    AN_Q[2].setFromEuler(AN_E.set(fam === "lanca" || fam === "zarabatana" ? 1.2 : 0.55, esq ? -0.2 : 0.25, 0));
+    anResolve(ch, S, esq ? 1 : 0, pega[0], duas ? pega[1] : null, null, false, 0, 0, 0);
+    anPolos(ch, S, false, -0.6, -1, -0.2, 0.6, -1, -0.2);
+    if (esq) W.m1 = 1;
+    else W.m0 = 1;
+    if (duas) W.m1 = 1;
+    W.o = 1;
+    W.mao = esq ? 1 : 0;
+    W.vel = 9;
+  } else anCorpo(ch, S, dt, 0, 0, 0, 0, 0, 0, C.fp, false);
+  if (S.anCima && chave !== "arco" && S.cordaSuja) anCorda(S, "arco", 0, 0);
+  S.cordaSuja = chave === "arco";
+  /* extras (martelo, comida) aparecem no lugar da arma */
+  const ex = act ? act.c.extra : null;
+  if (S.extras || ex) {
+    if (ex) anExtra(ch, S, ex).visible = true;
+    for (const k in S.extras) if (k !== ex) S.extras[k].visible = false;
+    if (ex === "comida") S.extras.comida.scale.setScalar(1 - 0.75 * Math.min(1, act.t / act.dur));
+  }
+  if (obj && !AN_ESQ.has(ch.held)) obj.visible = !(act && (ex || act.c.concha || nome === "colher" || nome === "oferecer"));
+  /* defesa com o escudo: antebraço esquerdo na frente do peito */
+  if (C.defende && !act && chave !== "arco") {
+    if (!W.m1 || !pega?.[1]) {
+      n[3] = 0.02, n[4] = 0.4, n[5] = 0.42;
+      n[13] = 1, n[14] = -0.6, n[15] = 0.2;
+      W.m1 = 1;
+      chave = "defesa";
+    }
+  }
+  /* ---------- mistura com a pose mostrada antes ---------- */
+  const d = S.d, f = S.f;
+  if (chave !== S.chave) {
+    f.set(d);
+    /* no quadro do tiro a arma já tem de estar apontada: sem mistura */
+    S.fade = S.u0 + S.u1 < 0.15 || S.tiroT < 0.05 && chave !== "porte" ? 1 : 0;
+    if (S.tiroT < 0.05 && S.fade) S.u0 = S.u1 = S.uo = 1;
+    S.chave = chave;
+  }
+  if (chave) {
+    S.fade = Math.min(1, S.fade + dt * 11);
+    const e = anSuave(S.fade), giro = 6;
+    if (e >= 1) d.set(n);
+    else {
+      const sg = f[6] * n[6] + f[7] * n[7] + f[8] * n[8] + f[9] * n[9] < 0 ? -1 : 1;
+      for (let i = 0; i < AN_N; i++) d[i] = f[i] * (i >= giro && i < giro + 4 ? sg : 1) * (1 - e) + n[i] * e;
+      const l = Math.hypot(d[6], d[7], d[8], d[9]) || 1;
+      d[6] /= l, d[7] /= l, d[8] /= l, d[9] /= l;
+    }
+  }
+  const v = W.vel * dt;
+  S.u0 = anSobe(S.u0, W.m0, v);
+  S.u1 = anSobe(S.u1, W.m1, v);
+  S.uo = anSobe(S.uo, W.o, v);
+  S.uc = anSobe(S.uc, W.c, v);
+  if (S.uc > 0) {
+    /* cabeça olha exatamente para onde a arma aponta */
+    const inv = AN_Q[4].copy(ch.hips.quaternion).multiply(ch.spine.quaternion).invert();
+    inv.multiply(AN_Q[3].setFromEuler(AN_E.set(-C.pitch, C.yaw, 0)));
+    ch.head.quaternion.slerp(inv, anSuave(S.uc));
+  }
+  if (S.u0 > 0) anIK(ch, 0, d[0], d[1], d[2], d[10], d[11], d[12], anSuave(S.u0));
+  if (S.u1 > 0) anIK(ch, 1, d[3], d[4], d[5], d[13], d[14], d[15], anSuave(S.u1));
+  if (obj && !S.extraSo) {
+    if (S.uo > 0) {
+      const w = anSuave(S.uo), i = AN_ESQ.has(ch.held) ? 1 : 0;
+      const m = AN_Q[5].copy(ch.sh[i].quaternion).multiply(ch.el[i].quaternion).invert();
+      m.multiply(AN_Q[6].set(d[6], d[7], d[8], d[9]));
+      obj.quaternion.copy(S.rq).slerp(m, w);
+      /* o cabo fica na mão: desloca o objeto pelo ponto de pega */
+      const e = i ? 3 : 0, g = AN_V[8].set(d[21] - d[e], d[22] - d[e + 1], d[23] - d[e + 2]);
+      g.applyQuaternion(AN_Q[7].copy(ch.sh[i].quaternion).multiply(ch.el[i].quaternion).invert());
+      obj.position.copy(g).multiplyScalar(w);
+      S.sujo = true;
+    } else if (S.sujo) {
+      obj.quaternion.copy(S.rq);
+      obj.position.set(0, 0, 0);
+      S.sujo = false;
+    }
+  }
+  if (ex) {
+    const m = AN_Q[5].copy(ch.sh[0].quaternion).multiply(ch.el[0].quaternion).invert();
+    S.extras[ex].quaternion.copy(m.multiply(AN_Q[6].set(d[6], d[7], d[8], d[9])));
+  }
+  /* ---------- por cima: dano, queda, pouso, morte ---------- */
+  if (S.dor > 0) {
+    const e = Math.sin(Math.PI * Math.min(1, S.dor * 1.15)) * S.dor;
+    ch.spine.rotation.x -= 0.42 * e;
+    ch.spine.rotation.z = 0.24 * e * S.dorL;
+    ch.head.rotation.x += 0.35 * e;
+    if (S.u0 < 0.1) ch.sh[0].rotation.x -= 0.7 * e, ch.el[0].rotation.x -= 0.6 * e;
+    if (S.u1 < 0.1) ch.sh[1].rotation.x -= 0.7 * e, ch.el[1].rotation.x -= 0.6 * e;
+    if (parado) ch.hips.position.y -= 0.05 * e, ch.kn[0].rotation.x += 0.35 * e, ch.kn[1].rotation.x += 0.35 * e, ch.hip[0].rotation.x -= 0.15 * e, ch.hip[1].rotation.x -= 0.15 * e;
+  }
+}
+/** Antes da animação de sempre: limpa os eixos que ela não toca. */
+function anLimpa(ch) {
+  for (let i = 0; i < 2; i++) {
+    ch.sh[i].rotation.y = 0;
+  }
+  ch.spine.rotation.z = 0;
+  ch.head.rotation.z = 0;
+}
+{
+  const up = Character.prototype.update, sw = Character.prototype.swing;
+  Character.prototype.update = function(dt, anim, speed = 1) {
+    if (!this.v2 || AN.off) return up.call(this, dt, anim, speed);
+    const S = this.an;
+    if (S) {
+      anLimpa(this);
+      S.anim = anim;
+    }
+    up.call(this, dt, anim, speed);
+    if (S?.local) return; // o jogador fecha a pose no fim do quadro (anJogador)
+    if (this.held && anim === "work") {
+      /* moradores e amigos do online trabalhando com ferramenta: golpe em laço */
+      const f = anFamilia(this.held);
+      if ((f === "machado" || f === "picareta") && !anEstado(this).act) anToca(this, f, 0.75, { arma: true });
+    }
+    const Z = this.an;
+    if (Z && (Z.act || Z.dor > 0 || Z.u0 > 0 || Z.u1 > 0 || Z.uo > 0 || Z.ub > 0 || Z.solta < 0.6 || Z.puxaT > 0 || Z.soltaEm || Z.tiroT < 1.3 || AN_TIRO[this.held] || Z.sujo)) {
+      AN_CTX0.nada = anim === "swim";
+      anPersonagem(this, Math.min(dt, 0.1), AN_CTX0);
+    }
+  };
+  /** Golpe com o que estiver na mão. Continua devolvendo a duração; impacto em SWING_HIT. */
+  Character.prototype.swing = function(opts = {}) {
+    const d = sw.call(this, opts);
+    if (!this.v2 || AN.off) return d;
+    this.v2.swT = this.v2.swDur;
+    if (this.held === "arco" && !this.an?.local) {
+      /* amigo do online atirando: puxa rápido e solta */
+      const S = anEstado(this);
+      S.puxaT = S.puxaDur = d * 0.8;
+      S.puxa = 0;
+      S.soltaEm = true;
+      return d;
+    }
+    if (this.held === "zarabatana" && !this.an?.local) {
+      anEstado(this).tiroT = 0;
+      return d;
+    }
+    anGolpe(this, d);
+    return d;
+  };
+  Object.defineProperty(Character.prototype, "swinging", { configurable: true, get() {
+    return !!this.v2 && (this.v2.swT < this.v2.swDur || !!this.an?.act);
+  } });
+  Object.defineProperty(Character.prototype, "swingProgress", { configurable: true, get() {
+    const a = this.an?.act;
+    return a ? Math.min(1, a.t / a.dur) : 1;
+  } });
+}
+
+/* ---------- jogador local: lê o combate que já existe e fecha a pose no fim do quadro ---------- */
+function anJogador(g, dt) {
+  const p = g.player, ch = p.char;
+  if (!ch.v2) return;
+  const S = anEstado(ch), C = AN_CTX, cb = g.combat, m = MEC.sys?.mount ?? null, vivo = p.stats.alive;
+  S.local = true;
+  dt = Math.min(dt, 0.1);
+  /* direção da câmera, relativa ao corpo */
+  const dir = g.gfx.camera.getWorldDirection(AN_V[9]);
+  C.pitch = clamp(Math.asin(clamp(dir.y, -1, 1)), -1, 1);
+  C.yaw = clamp(cv2Wrap(Math.atan2(dir.x, dir.z) - ch.root.rotation.y), -1.25, 1.25);
+  C.fp = g.cam.fp;
+  C.nada = p.swimming && p.moving;
+  C.montado = m && !m.rodeo ? m : null;
+  AN.bruco = !!C.montado?.T?.prone;
+  C.puxando = cb.drawing;
+  C.lanca = cb.aiming;
+  C.puxa = cb.aiming ? Math.min(1, cb.aimT / 0.5) : cb.draw;
+  C.defende = cb.blocking;
+  C.mirando = !!AN_TIRO[ch.held] && cb.rmb && !cb.blocking && !g.uiOpen || S.miraT > 0;
+  if (S.miraT > 0) S.miraT -= dt;
+  /* ações de coleta e de obra: cada vez que o jogo liga p.action, começa o gesto certo */
+  if (p.action > (S.acao ?? 0) + 0.02 && !g.dead) {
+    const f = anFamilia(ch.held), dica = AN.dica;
+    let nome = dica;
+    if (!nome) nome = p.actionKind === "work" ? f === "machado" || f === "picareta" ? f : "colher" : "oferecer";
+    anToca(ch, nome, nome === "beber" ? Math.max(0.95, p.action) : p.action + (nome === "machado" || nome === "picareta" ? 0.08 : 0.05), { arma: nome === f });
+  }
+  AN.dica = "";
+  S.acao = p.action;
+  /* dano: vê a vida cair, venha de onde vier */
+  const hp = p.stats.hp;
+  if (S.hp != null && hp < S.hp - 1.5 && vivo) S.dor = 1, S.dorL = S.dorL > 0 ? -1 : 1;
+  S.hp = hp;
+  /* montar: passa a perna e assenta */
+  if (m && !S.mount) anToca(ch, "montar", 0.45);
+  S.mount = m ? 1 : 0;
+  if (m && !m.rodeo && !m.T?.prone && !m.T?.larg) {
+    /* pernas abertas na largura do bicho */
+    const r = g.fauna.rigs.get(m.a);
+    if (r?.fv2) {
+      const z = Math.max(0.4, Math.asin(clamp((anDim(r.fv2).w * r.root.scale.x + 0.06) / 0.46, 0, 0.94)));
+      ch.hip[0].rotation.z = -z;
+      ch.hip[1].rotation.z = z;
+      ch.hip[0].rotation.x = ch.hip[1].rotation.x = -1.05;
+      ch.kn[0].rotation.x = ch.kn[1].rotation.x = 1.1;
+    }
+  }
+  anPersonagem(ch, dt, C);
+  /* queda: braços abertos girando; pouso forte: agacha e apoia a mão */
+  const caindo = vivo && !p.ground && !p.swimming && !m && p.vy < -8.5;
+  S.cai = anSobe(S.cai, caindo && !S.act ? 1 : 0, dt * 5);
+  if (!p.ground) S.vq = Math.min(S.vq ?? 0, p.vy);
+  else {
+    if (S.vq < -9 && !p.swimming) S.pousoF = clamp((-S.vq - 8) / 8, 0.25, 1), S.pouso = 1;
+    S.vq = 0;
+  }
+  if (p.swimming) S.vq = 0;
+  if (S.cai > 0) {
+    const w = anSuave(S.cai), t = ch.t * 11;
+    for (let i = 0; i < 2; i++) {
+      const sx = i ? 1 : -1;
+      if ((i ? S.u1 : S.u0) > 0.1) continue;
+      ch.sh[i].rotation.x = lerp(ch.sh[i].rotation.x, -0.3 + Math.sin(t + i * 2) * 0.5, w);
+      ch.sh[i].rotation.z = lerp(ch.sh[i].rotation.z, sx * (1.9 + Math.cos(t + i * 2) * 0.45), w);
+      ch.el[i].rotation.x = lerp(ch.el[i].rotation.x, -0.35, w);
+    }
+    ch.hip[0].rotation.x = lerp(ch.hip[0].rotation.x, -0.6 + Math.sin(t * 0.7) * 0.35, w);
+    ch.hip[1].rotation.x = lerp(ch.hip[1].rotation.x, -0.2 - Math.sin(t * 0.7) * 0.35, w);
+  }
+  if (S.pouso > 0) {
+    S.pouso = Math.max(0, S.pouso - dt / (0.35 + 0.35 * S.pousoF));
+    const e = anSuave(S.pouso * 1.4) * S.pousoF;
+    ch.hips.position.y -= 0.42 * e;
+    ch.hip[0].rotation.x -= 1.05 * e, ch.hip[1].rotation.x -= 1.5 * e;
+    ch.kn[0].rotation.x += 1.95 * e, ch.kn[1].rotation.x += 1.95 * e;
+    ch.spine.rotation.x += 0.75 * e;
+    ch.head.rotation.x -= 0.5 * e;
+    if (S.u1 < 0.1) ch.sh[1].rotation.x = lerp(ch.sh[1].rotation.x, -0.75, e), ch.sh[1].rotation.z = 0.2;
+    if (S.u0 < 0.1) ch.sh[0].rotation.x = lerp(ch.sh[0].rotation.x, 0.7, e), ch.sh[0].rotation.z = -0.5 * e;
+  }
+  /* morte: joelhos cedem e cai de costas */
+  if (!vivo || S.morto > 0) {
+    S.morto = vivo ? 0 : Math.min(1, S.morto + dt / 0.85);
+    const e = Math.pow(anFaixa(S.morto, 0.18, 1), 1.8), j = Math.sin(Math.PI * Math.min(1, S.morto * 1.25));
+    ch.root.rotation.x = -Math.PI / 2 * e;
+    if (!vivo) ch.root.position.y = p.y + 0.13 * e - (p.swimming ? 0 : 0.02);
+    ch.hip[0].rotation.x -= 0.5 * j, ch.hip[1].rotation.x -= 0.3 * j, ch.kn[0].rotation.x += 0.9 * j, ch.kn[1].rotation.x += 0.7 * j;
+    if (!vivo) {
+      ch.sh[0].rotation.set(-0.2 * e, 0, -0.06 - 0.9 * e), ch.sh[1].rotation.set(-0.3 * e, 0, 0.06 + 1.15 * e);
+      ch.head.rotation.y = 0.35 * e;
+    }
+  }
+  anRedeas(g, ch, C.montado);
+}
+/* rédeas: duas tiras das mãos até o focinho (bichos de quatro patas com sela) */
+function anRedeas(g, ch, m) {
+  const r = m && g.fauna.rigs.get(m.a), usa = r?.head && r.fv2 && r.fv2.meta.kind === "quad" && !m.T?.prone;
+  let R = AN.redeas;
+  if (!usa) {
+    if (R) R.visible = false;
+    return;
+  }
+  if (!R || AN.redeasG !== g) {
+    R = AN.redeas = new Group();
+    AN.redeasG = g;
+    for (let i = 0; i < 2; i++) R.add(new Mesh(BOX$1, mat(5913122)));
+    g.gfx.scene.add(R);
+  }
+  R.visible = true;
+  r.root.updateMatrixWorld(true);
+  ch.root.updateMatrixWorld(true);
+  const D = r.fv2.meta.headRest, S = ch.an;
+  for (let i = 0; i < 2; i++) {
+    /* mão ocupada com arma: as duas tiras vão para a outra mão */
+    const k = i === 0 && S.u0 < 0.5 || i === 1 && S.u1 < 0.5 ? 1 - i : i;
+    const a = AN_V[10].set(0, -0.3, 0.05).applyMatrix4(ch.el[k].matrixWorld), b = AN_V[11].set((i ? 1 : -1) * D[0] * 0.52, -D[1] * 0.25, D[2] * 0.75).applyMatrix4(r.head.matrixWorld);
+    const o = R.children[i], L = a.distanceTo(b);
+    o.position.copy(a).add(b).multiplyScalar(0.5);
+    o.lookAt(b);
+    o.scale.set(0.018, 0.028, L);
+  }
+}
+{
+  /* o Combat antigo mexia nos braços aqui; agora só cuida do tranco da câmera e do escudo */
+  const anim0 = Combat.prototype.animate;
+  Combat.prototype.animate = function(dt) {
+    const c = this.p.char;
+    if (AN.off || !c.v2) return anim0.call(this, dt);
+    const s = this.swing, cam = this.g.cam;
+    const kick = cam.fp && s && s.style !== "release" && s.style !== "blow" ? -0.05 * Math.sin(Math.PI * Math.min(1, s.t / s.dur)) * (s.style === "slash" ? 1.6 : 1) : 0;
+    cam.fpPitch += kick - (this.kick ?? 0);
+    this.kick = kick;
+    const quer = this.hasShield();
+    if (quer && !this.shield) {
+      const sg = new Group(), wood = mat(10253126), dark = mat(5913116), rope = mat(PAL.rope), plate = new Group();
+      plate.add(box$1(wood, 0.05, 0.56, 0.44, 0, 0, 0), box$1(dark, 0.06, 0.58, 0.05, 0, 0, 0.12), box$1(dark, 0.06, 0.58, 0.05, 0, 0, -0.12), box$1(rope, 0.065, 0.06, 0.46, 0, 0.1, 0), box$1(rope, 0.065, 0.06, 0.46, 0, -0.12, 0));
+      bake(plate);
+      sg.add(plate);
+      sg.userData.plate = plate;
+      this.shield = sg;
+      c.el[1].add(sg);
+    } else if (!quer && this.shield) {
+      this.shield.removeFromParent();
+      this.shield = null;
+    }
+  };
+}
+/** Escudo: pendurado no antebraço; ao defender (ou bater com ele) vira de frente. */
+function anEscudo(g, dt) {
+  const sg = g.combat.shield, ch = g.player.char, S = ch.an;
+  if (!sg || !S) return;
+  const bate = S.act?.c.nome === "escudo";
+  S.esc = anSobe(S.esc ?? 0, g.combat.blocking || bate ? 1 : 0, dt * 9);
+  const b = anSuave(S.esc), pl = sg.userData.plate;
+  sg.visible = !(S.chave === "arco" || AN_TIRO[ch.held]);
+  const q = AN_Q[8].copy(ch.sh[1].quaternion).multiply(ch.el[1].quaternion).invert().multiply(AN_Q[9].setFromAxisAngle(AN_Y, -Math.PI / 2));
+  pl.quaternion.identity().slerp(q, b);
+  const o = AN_V[10].set(0.1, 0, 0).applyQuaternion(pl.quaternion);
+  pl.position.set(o.x, o.y - 0.2 - 0.04 * b, o.z);
+}
+/* ---------- ligações com o jogo ---------- */
+{
+  const G2 = Game.prototype, dica = (fn, nome, se) => {
+    const f0 = G2[fn];
+    G2[fn] = function(...a) {
+      if (!se || se(this, a)) AN.dica = nome;
+      return f0.apply(this, a);
+    };
+  };
+  dica("craft", "fabricar");
+  dica("cook", "oferecer");
+  dica("workOn", "martelar", (g, a) => !!a[0]?.working);
+  dica("butcher", "cortar");
+  const act = G2.act;
+  G2.act = function() {
+    const t = this.target, s0 = this.player.stats.sede;
+    act.call(this);
+    if (t?.kind === "water" && this.player.stats.sede > s0) AN.dica = "beber";
+  };
+  const us = G2.useSlot;
+  G2.useSlot = function(i) {
+    const inv = this.player.inv, s = inv.slots[i], id = s?.id, n = s?.qty;
+    us.call(this, i);
+    const d = id && ITEMS[id];
+    if (d && (d.food || d.heal) && (inv.slots[i]?.id !== id || inv.slots[i].qty < n)) {
+      anExtra(this.player.char, anEstado(this.player.char), "comida");
+      AN.matComida.color.set(d.color);
+      anToca(this.player.char, "comer", 1.3);
+    }
+  };
+  if (typeof BldSys !== "undefined" && BldSys.prototype.place) {
+    const pl = BldSys.prototype.place;
+    BldSys.prototype.place = function(...a) {
+      AN.dica = "martelar";
+      return pl.apply(this, a);
+    };
+  }
+  /* tiros: o projétil sai no quadro da soltura */
+  const sh = Combat.prototype.shoot;
+  Combat.prototype.shoot = function(kind, power, ...r) {
+    const p = this.p, ch = p.char, n = p.inv.count(kind), k = ch.held;
+    const out = sh.call(this, kind, power, ...r);
+    if (p.inv.count(kind) < n) {
+      anDispara(ch, k, power);
+    }
+    return out;
+  };
+  const ts = Combat.prototype.throwSpear;
+  Combat.prototype.throwSpear = function(power) {
+    const ch = this.p.char, h = ch.held;
+    ts.call(this, power);
+    if (h === "lanca" && ch.held !== "lanca") anToca(ch, "arremesso", 0.6, { arma: false });
+  };
+}
+/** Solta o tiro na pose: arco, zarabatana, besta, espingarda, rifle. */
+function anDispara(ch, id, power, dur) {
+  const S = anEstado(ch), f = anFamilia(id);
+  if (NET.papel && S.local && (f === "arco" ? S.solta : S.tiroT) >= 0.1) NET.golpes++; // o amigo vê o tiro
+  if (f === "arco") {
+    if (S.solta < 0.1) return;
+    if (S.puxa < 0.15 || S.solta < 1) S.puxa = Math.max(S.puxa, power ?? 0.75);
+    S.puxaT = 0;
+    S.solta = 0;
+  } else {
+    if (S.tiroT < 0.1) return;
+    S.tiroT = 0;
+    S.tiroDur = dur ?? (f === "besta" ? 1.5 : f === "rifle" ? 1.1 : f === "espingarda" ? 0.95 : 0.5);
+  }
+}
+const AN_GOLPES = /* @__PURE__ */ new Set(["espada", "machado", "picareta", "faca", "lanca", "porrete", "tocha", "punho", "escudo"]);
+/* evento comum dos ramos */
+RAMOS.on("anim", (e, g0) => {
+  const g = g0?.player ? g0 : AN.g;
+  if (!e || !g || AN.off) return;
+  if (e.quem === "montaria") {
+    const r = e.a && g.fauna.rigs.get(e.a);
+    if (r?.fv2) anBichoToca(r, e.a, e.tipo, e.dur, e.alvo);
+    return;
+  }
+  const ch = g.player.char, d = e.dur;
+  switch (e.tipo) {
+    case "arco_puxa": {
+      const S = anEstado(ch);
+      if (g.combat.drawing) return;
+      S.puxa = 0;
+      S.puxaDur = S.puxaT = d || 0.8;
+      return;
+    }
+    case "arco_solta":
+      return anDispara(ch, "arco", 0.9);
+    case "zarabatana":
+    case "besta":
+    case "espingarda":
+    case "rifle":
+      return anDispara(ch, e.tipo, 1, d > 0.4 ? d : void 0);
+    case "comer":
+      anExtra(ch, anEstado(ch), "comida");
+      return anToca(ch, "comer", d || 1.3);
+    default: {
+      const f = AN_CLIPES[e.tipo] ? e.tipo : "oferecer", arma = f === anFamilia(ch.held), S = anEstado(ch);
+      /* o golpe do Combat já tocou neste instante: não repete */
+      if (AN_GOLPES.has(f) && S.act && S.act.arma && S.act.t < 0.12) return;
+      return anToca(ch, f, d, { arma });
+    }
+  }
+});
+RAMOS.on("init", (g) => {
+  AN.g = g;
+  AN.dica = "";
+  anEstado(g.player.char).local = true;
+  for (const id in AN_ITENS) NET_MAO.add(id);
+  g.player.syncHeld();
+  const passo = g.step;
+  g.step = function(dt) {
+    passo.call(this, dt);
+    try {
+      anPasso(dt, this);
+    } catch (e) {
+      RAMOS.erro("animacoes", e);
+    }
+  };
+}, 50);
+RAMOS.on("para", () => {
+  AN.redeas?.removeFromParent();
+  AN.redeas = null;
+  AN.g = null;
+});
+/** Fecha as poses. Precisa rodar DEPOIS do passo inteiro (doma antiga e cavalos mexem nos ossos no fim do passo,
+ *  por fora do "tick" do núcleo), por isso o passo da própria partida é envolvido no init. */
+function anPasso(dt, g) {
+  if (AN.off) return;
+  AN.dt = Math.min(dt, 0.1);
+  AN.px = g.player.x;
+  AN.pz = g.player.z;
+  AN.longe = g.Q.dry ? 32 : 55;
+  const m = MEC.sys?.mount, r = m && g.fauna.rigs.get(m.a);
+  let sela = null;
+  if (r?.saddle) {
+    r.root.updateMatrixWorld(true);
+    sela = r.saddle.getWorldPosition(AN.sela ??= new Vector3());
+  }
+  g.fauna.rigs.forEach(anBicho);
+  if (sela && r.an?.sujo) {
+    /* o bicho se mexeu por baixo: o cavaleiro vai junto */
+    r.root.updateMatrixWorld(true);
+    const p = r.saddle.getWorldPosition(AN_V[10]), c = g.player.char.root;
+    c.position.add(p.sub(sela));
+    c.rotation.x += r.body.rotation.x * 0.5;
+  }
+  anJogador(g, dt);
+  anEscudo(g, AN.dt);
+}
+
+/* =====================================================================================================
+ * 3. Bichos
+ * ===================================================================================================== */
+/* pálpebras e queixo nos bichos de quatro patas: escondidos até a hora de usar */
+{
+  const quad0 = fv2Quad, inst0 = fv2Instance;
+  fv2Quad = function(B, s, P0, L) {
+    quad0(B, s, P0, L);
+    const P = Object.assign({}, P0, L.p ?? {}), [hw, hh, hd] = P.head.map((v) => v * s), T = fv2Texel(B.sp, L);
+    const cel = (v) => clamp(Math.round(v / T), 1, 48), h = cel(hh), dark = cv2Mix(L.base, 0, 0.3);
+    if (P.snout && !P.trunk && P.snout[2] >= 0.05) {
+      const [sw, sh, sd] = P.snout.map((v) => v * s), y = (P.snoutY ?? -0.25) * hh, z0 = hd * 0.35 + hd / 2 - hd * 0.25;
+      B.bone("jaw", "head", 0, y - sh * 0.12, z0);
+      const len = sd + hd * 0.22;
+      B.box("jaw", [0, -sh * 0.2, len / 2], [sw * 0.92, sh * 0.32, len], "solid", { c: cv2Mix(L.belly, 0, 0.12) });
+      B.box("jaw", [0, -sh * 0.02, len * 0.47], [sw * 0.7, sh * 0.08, len * 0.86], "solid", { c: 10828614, ao: false });
+      if (P.paw) for (const sx of [-1, 1]) B.box("jaw", [sx * sw * 0.34, sh * 0.1, len * 0.86], [sw * 0.13, sh * 0.3, sw * 0.13], "solid", { c: 15921892, ao: false });
+    }
+    if (L.frontEyes) {
+      const w = cel(hw), ey = Math.round(h * (L.eyeY ?? 0.4)), ex = Math.max(0, Math.round(w * 0.22)), y = hh / 2 - (ey + 0.5) / h * hh;
+      B.bone("lid", "head", 0, y, hd * 0.85);
+      const n = w >= 9 ? 2 : 1, x = hw / 2 - (ex + n / 2) / w * hw;
+      for (const sx of [-1, 1]) B.box("lid", [sx * x, 0, 0], [(n + 0.5) / w * hw, 1.5 / h * hh, 0.02 * s], "solid", { c: dark, ao: false });
+    } else {
+      const w = cel(hd), d = Math.max(0, Math.round(w * (L.eyeD ?? 0.28))), ey = Math.round((h - 1) * (L.eyeY ?? 0.38));
+      B.bone("lid", "head", 0, hh / 2 - (ey + 0.5) / h * hh, hd * 0.85 - (d + 0.5) / w * hd);
+      const n = L.eyeRing != null ? 3.2 : 2;
+      B.box("lid", [0, 0, 0], [hw * 1.03, n / h * hh, n / w * hd], "solid", { c: dark, ao: false });
+    }
+  };
+  fv2Instance = function(A) {
+    const r = inst0(A);
+    if (r.B.lid) r.B.lid.scale.setScalar(1e-3);
+    return r;
+  };
+}
+/** meia largura, meia altura e meio comprimento do tronco (uma vez por espécie) */
+function anDim(A) {
+  if (A.anDim) return A.anDim;
+  const P = A.geo.attributes.position.array, I = A.geo.attributes.skinIndex.array, b = A.bones.findIndex((x) => x[0] === "body"), c = A.bones.findIndex((x) => x[0] === "chest"), o = A.bw.body;
+  let w = 0.01, h = 0.01, l = 0.01;
+  for (let i = 0; i < P.length / 3; i++) {
+    const k = I[i * 4];
+    if (k !== b && k !== c) continue;
+    w = Math.max(w, Math.abs(P[i * 3] - o[0]));
+    h = Math.max(h, Math.abs(P[i * 3 + 1] - o[1]));
+    l = Math.max(l, Math.abs(P[i * 3 + 2] - o[2]));
+  }
+  return A.anDim = { w, h, l };
+}
+/** golpe natural de cada bicho; n = quantos golpes já deu (para alternar) */
+function anGolpeDe(sp, K, n) {
+  const pl = fv2PlanOf(sp);
+  switch (pl) {
+    case "felino":
+      return n % 3 === 2 ? "mordida" : "patada";
+    case "bovino":
+    case "porco":
+    case "cervideo":
+      return "chifrada";
+    case "equino":
+    case "anta":
+      return "pisada";
+    case "tamandua":
+      return "abraco";
+    case "crocodilo":
+    case "lagarto":
+      return "bocada";
+  }
+  return K === "snake" ? "bote" : K === "bird" || K === "groundbird" ? "bicada" : K === "primate" ? "abraco" : "mordida";
+}
+function anBichoEstado(r, a) {
+  let S = r.an;
+  if (!S) S = r.an = { who: null, n: 0, tipo: "", q: -1, dur: 1, wind: 0, lado: 0, L: 0, dor: 0, sujo: false, vista: false, hurt: 0, m: 0 };
+  if (S.who !== a) {
+    if (S.sujo) anZera(r, S);
+    S.who = a;
+    S.q = -1;
+    S.wind = 0;
+    S.dor = 0;
+    S.hurt = 0;
+    S.n = a.id | 0;
+    S.L = a.hp <= 0 && (a.deadT > 1.5 || a.looted) || a.state === "desacordado" ? 1 : 0;
+    S.m = 0;
+  }
+  return S;
+}
+/** Dispara um golpe avulso (montaria, evento). O impacto cai na metade de dur. */
+function anBichoToca(r, a, tipo, dur, alvo) {
+  const S = anBichoEstado(r, a);
+  if (tipo === "coice") {
+    /* com alvo na frente, empina e pisa; atrás (ou sem alvo), coice com as patas de trás */
+    const frente = alvo && (alvo.x - a.x) * Math.sin(a.face) + (alvo.z - a.z) * Math.cos(a.face) > 0;
+    tipo = frente ? "pisada" : "coice";
+  }
+  if (r.fv2.meta.kind === "sprawl" && tipo === "mordida") tipo = "bocada";
+  S.tipo = tipo;
+  S.q = 0;
+  S.dur = Math.max(0.25, dur || 0.7);
+  S.n++;
+  S.lado = S.n & 1;
+}
+/** devolve ao repouso os eixos que a animação de sempre não toca */
+function anZera(r, S) {
+  const B = r.body, k = r.fv2.meta.kind;
+  B.position.x = B.position.z = 0;
+  B.rotation.y = B.rotation.z = B.rotation.x = 0;
+  if (k === "quad" || k === "groundbird" || k === "bird") for (const l of r.legs) l.rotation.y = l.rotation.z = 0;
+  if (k === "sprawl") for (const l of r.legs) l.rotation.x = 0;
+  if (r.neck) r.neck.rotation.z = 0;
+  if (r.head) {
+    r.head.rotation.z = 0;
+    if (k === "sprawl") r.head.position.y = r.fv2.bw.head[1] - r.fv2.bw.body[1];
+    if (k === "turtle" || k === "frog") r.head.position.z = r.fv2.bw.head[2] - r.fv2.bw.body[2];
+  }
+  if (r.chest) r.chest.rotation.y = r.chest.rotation.z = 0, r.chest.scale.x = 1;
+  if (r.jaw && k === "quad") r.jaw.rotation.x = 0;
+  if (r.B.lid) r.B.lid.scale.setScalar(1e-3);
+  for (const s of r.segs) s.rotation.x = 0;
+  S.sujo = false;
+}
+/* valores do golpe: prepara até A (q 0..0.36), dispara até B (0.5 = impacto), segura e volta */
+const AN_FA = { pre: 0, s: 0, v: 0, w: 0 };
+function anFase(q) {
+  const F = AN_FA;
+  F.pre = anSuave(q / 0.34);
+  F.s = Math.pow(anFaixa(q, 0.37, 0.5), 1.6);
+  F.v = 1 - anSuave(anFaixa(q, 0.6, 1));
+  F.w = Math.min(1, q / 0.12) * F.v;
+}
+const anAB = (A, B) => (A * AN_FA.pre * (1 - AN_FA.s) + B * AN_FA.s) * AN_FA.v;
+const anMix = (cur, val, w) => cur + (val - cur) * w;
+function anBicho(r, a) {
+  const A = r.fv2;
+  if (!A) return;
+  const S = r.an, ko = a.state === "desacordado" || a.tm && a.tm.ko, morto = a.hp <= 0;
+  const ocioso = !(a.windT > 0) && !(a.hurtT > 0) && !ko && !morto;
+  if (ocioso && (!S || S.who === a && S.q < 0 && !S.wind && S.L <= 0 && S.dor <= 0)) {
+    if (S?.sujo) anZera(r, S);
+    /* comendo de perto: abaixa a cabeça até o chão e mastiga */
+    if (a.state === "comendo" && A.meta.kind === "quad" && r.v < 0.08 && Math.abs(a.x - AN.px) + Math.abs(a.z - AN.pz) < 30) anPasta(r, a);
+    else if (S && S.m > 0) S.m = 0, r.jaw && A.meta.kind === "quad" && (r.jaw.rotation.x = 0);
+    return;
+  }
+  if (Math.abs(a.x - AN.px) + Math.abs(a.z - AN.pz) > AN.longe * 1.4 && !morto && !ko) return;
+  const Z = S && S.who === a ? S : anBichoEstado(r, a), dt = AN.dt, M = A.meta;
+  Z.sujo = true;
+  /* --- golpe: preso ao windT do combate --- */
+  if (a.windT > 0 && !ko && !morto) {
+    if (!Z.wind) {
+      Z.tipo = anGolpeDe(a.sp, M.kind, Z.n++);
+      Z.lado = Z.n & 1;
+    }
+    Z.wind = 1;
+    Z.q = 0.5 * (1 - a.windT / (a.windMax || 0.5));
+    Z.dur = 0.72;
+  } else if (Z.q >= 0) {
+    if (Z.wind) Z.q = Math.max(Z.q, 0.5), Z.wind = 0;
+    Z.q += dt / Z.dur;
+    if (Z.q >= 1) Z.q = -1;
+  }
+  if (ko || morto) Z.q = -1, Z.wind = 0;
+  /* --- dano --- */
+  if (a.hurtT > Z.hurt + 0.01) Z.dor = 1;
+  Z.hurt = a.hurtT > 0 ? a.hurtT : 0;
+  if (Z.dor > 0) Z.dor = Math.max(0, Z.dor - dt / 0.4);
+  /* --- deitar (sono ou morte) --- */
+  Z.L = anSobe(Z.L, ko || morto ? 1 : 0, dt / (morto ? 0.7 : ko ? 1.1 : 0.8));
+  if (Z.q >= 0) anAtaca(r, a, Z, M);
+  if (Z.dor > 0 && !morto) {
+    const e = Math.sin(Math.PI * Math.min(1, Z.dor * 1.2)) * Z.dor;
+    if (r.head) r.head.rotation.x -= 0.55 * e, r.head.rotation.z = 0.35 * e * (Z.lado ? 1 : -1);
+    if (M.kind !== "fish" && M.kind !== "dolphin") {
+      r.body.rotation.z += 0.16 * e * (Z.lado ? -1 : 1);
+      r.body.position.y -= M.legLen * 0.14 * e || 0;
+    } else r.body.rotation.y += 0.5 * e;
+    if (M.kind === "quad") for (let i = 0; i < 4; i++) r.legs[i].rotation.x += (i < 2 ? -0.25 : 0.3) * e, r.knees[i] && (r.knees[i].rotation.x += 0.5 * e);
+    if (r.jaw) r.jaw.rotation.x = Math.max(r.jaw.rotation.x, 0.6 * e);
+  } else if (r.head && Z.q < 0) r.head.rotation.z = 0;
+  if (Z.L > 0) anDeita(r, a, Z, M, morto);
+}
+/** pastar: focinho desce até o chão, queixo mastiga */
+function anPasta(r, a) {
+  const M = r.fv2.meta, S = anBichoEstado(r, a);
+  S.m = Math.min(1, S.m + AN.dt * 1.5);
+  const t = r.t, desce = anSuave(S.m) * (Math.sin(t * 0.35 + a.id) > -0.6 ? 1 : 0.25);
+  S.g = (S.g ?? 0) + (desce - (S.g ?? 0)) * Math.min(1, AN.dt * 3);
+  if (r.neck && !M.neckLong) {
+    const k = M.legLen / (M.headRest[2] * 1.5 + 0.01);
+    r.neck.rotation.x = Math.max(r.neck.rotation.x, S.g * clamp(0.35 + k * 0.35, 0.4, 0.95));
+    r.chest.rotation.x += S.g * 0.1;
+  }
+  if (r.jaw) r.jaw.rotation.x = 0.1 + 0.16 * Math.max(0, Math.sin(t * 9 + a.id)) * S.m;
+}
+function anAtaca(r, a, S, M) {
+  const s = a.sp.size, B = r.body, L = r.legs, K = r.knees, q = S.q, F = AN_FA, t = r.t;
+  anFase(q);
+  const w = F.w, sx = S.lado ? 1 : -1, quad = M.kind === "quad";
+  if (quad) {
+    /* tira o "empinar" antigo do combate; aqui o corpo é de cada golpe */
+    B.rotation.x = 0;
+    const nk = r.neck, hd = r.head, ch = r.chest, l = M.legLen;
+    let bx = 0, cy = 0, nx = 0, hx = 0, jaw = 0, py = 0, pz = 0;
+    switch (S.tipo) {
+      case "patada": {
+        const i = S.lado, o = 1 - i;
+        bx = anAB(-0.34, -0.02);
+        py = anAB(0.3, 0) * l;
+        pz = anAB(-0.06, 0.24) * s;
+        cy = anAB(sx * 0.32, -sx * 0.42);
+        nx = anAB(0.12, 0.05);
+        hx = anAB(0.1, 0.05);
+        jaw = anAB(0.55, 0.7);
+        L[i].rotation.x = anMix(L[i].rotation.x, anAB(-1.75, -1.05), w);
+        L[i].rotation.z = anAB(sx * 0.75, -sx * 0.7);
+        K[i].rotation.x = anMix(K[i].rotation.x, anAB(0.6, 0.05), w);
+        L[o].rotation.x = anMix(L[o].rotation.x, -bx + anAB(0.1, -0.35), w);
+        for (let j = 2; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, -bx + anAB(-0.25, 0.45), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(0.55, 0.05), w);
+        break;
+      }
+      case "mordida":
+        bx = anAB(0.08, -0.1);
+        py = anAB(-0.16, 0.1) * l;
+        pz = anAB(-0.12, 0.26) * s;
+        nx = anAB(-0.45, 0.32);
+        hx = anAB(-0.25, 0.12);
+        jaw = q < 0.5 ? 0.95 * F.pre * (1 - anFaixa(q, 0.45, 0.5)) : 0.08;
+        for (let j = 0; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, j < 2 ? anAB(-0.35, 0.35) : anAB(-0.3, 0.5), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(0.5, 0.05), w);
+        if (q > 0.5) cy = Math.sin((q - 0.5) * 42) * 0.18 * F.v;
+        break;
+      case "chifrada":
+        bx = anAB(0.16, -0.14);
+        py = anAB(-0.12, 0.08) * l;
+        pz = anAB(-0.14, 0.26) * s;
+        nx = anAB(0.6, -0.45);
+        hx = anAB(0.55, -0.4);
+        jaw = anAB(0, 0.3);
+        for (let j = 0; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, j < 2 ? anAB(-0.4, 0.4) : anAB(-0.3, 0.55), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(0.45, 0.05), w);
+        if (q < 0.3) {
+          /* raspa o chão com uma pata antes de ir */
+          const e = Math.sin(q / 0.3 * Math.PI * 2);
+          L[S.lado].rotation.x = -0.35 + 0.5 * e;
+          K[S.lado].rotation.x = 0.7 * Math.max(0, -e);
+        }
+        break;
+      case "pisada":
+        bx = anAB(-0.75, -0.02);
+        py = anAB(0.62, 0) * l;
+        pz = anAB(-0.05, 0.12) * s;
+        nx = anAB(0.2, 0.1);
+        hx = anAB(0.3, 0.15);
+        jaw = anAB(0.4, 0.2);
+        for (let j = 0; j < 2; j++) L[j].rotation.x = anMix(L[j].rotation.x, anAB(j === S.lado ? -1.15 : -0.75, -0.3), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(1.5, 0.05), w);
+        for (let j = 2; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, -bx * 0.95 + anAB(-0.2, 0.05), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(0.3, 0), w);
+        break;
+      case "coice":
+        bx = anAB(-0.1, 0.5);
+        py = anAB(-0.08, 0.28) * l;
+        nx = anAB(-0.1, 0.35);
+        for (let j = 0; j < 2; j++) L[j].rotation.x = anMix(L[j].rotation.x, -bx, w);
+        for (let j = 2; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, anAB(-0.75, 1.15), w), K[j].rotation.x = anMix(K[j].rotation.x, anAB(1.2, 0), w);
+        break;
+      case "abraco":
+        bx = anAB(-0.95, -0.7);
+        py = anAB(0.75, 0.6) * l;
+        pz = anAB(-0.1, 0.12) * s;
+        nx = anAB(0.5, 0.4);
+        for (let j = 0; j < 2; j++) {
+          const u = j ? 1 : -1;
+          L[j].rotation.x = anMix(L[j].rotation.x, anAB(-0.9, -0.7), w);
+          L[j].rotation.z = anAB(u * 0.95, -u * 0.45);
+          K[j].rotation.x = anMix(K[j].rotation.x, anAB(-0.2, -0.5), w);
+        }
+        for (let j = 2; j < 4; j++) L[j].rotation.x = anMix(L[j].rotation.x, -bx * 0.9, w);
+        break;
+      case "rugido":
+        bx = -0.12 * w;
+        nx = -0.35 * w;
+        hx = -0.25 * w;
+        jaw = 0.95 * w;
+        cy = Math.sin(t * 40) * 0.025 * w;
+        break;
+      default: /* investida */
+        bx = 0.1 * w;
+        nx = 0.45 * w;
+        hx = 0.3 * w;
+        pz = anAB(-0.05, 0.2) * s;
+    }
+    B.rotation.x = bx;
+    B.position.y += py;
+    B.position.z = pz;
+    if (ch) ch.rotation.y = cy;
+    if (nk) nk.rotation.x = anMix(nk.rotation.x, nx - bx * 0.6, w), nk.rotation.y = anMix(nk.rotation.y, -cy * 0.8, w);
+    if (hd) hd.rotation.x = anMix(hd.rotation.x, hx - bx * 0.3, w), hd.rotation.y = anMix(hd.rotation.y, 0, w);
+    if (r.jaw) r.jaw.rotation.x = jaw;
+    for (let e = 0; e < r.ears.length; e++) r.ears[e].rotation.x = -0.7 * w;
+    if (r.tails[0]) r.tails[0].rotation.x = anMix(r.tails[0].rotation.x, 0.15, w * 0.8);
+    return;
+  }
+  switch (M.kind) {
+    case "sprawl": {
+      B.rotation.x = 0;
+      if (S.tipo === "rabada") {
+        const g = anAB(sx * 0.35, -sx * 0.6);
+        B.rotation.y = g;
+        for (let i = 0; i < r.segs.length; i++) r.segs[i].rotation.y = anMix(r.segs[i].rotation.y, anAB(sx * 0.4, -sx * 0.42), w);
+        r.head.rotation.y = -g * 0.8;
+        break;
+      }
+      const agita = q > 0.5 ? Math.sin((q - 0.5) * 48) * 0.5 * F.v : 0;
+      B.rotation.x = anAB(-0.14, -0.04);
+      B.position.y += anAB(0.35, 0.3) * M.legLen;
+      B.position.z = anAB(-0.05, 0.17) * s;
+      B.rotation.y = anAB(sx * 0.18, -sx * 0.06) + agita * 0.18;
+      r.head.rotation.x = anAB(-0.42, 0.04);
+      r.head.rotation.y = anMix(r.head.rotation.y, anAB(-sx * 0.18, 0) + agita * 0.6, w);
+      r.head.rotation.z = agita * 0.6;
+      if (r.jaw) r.jaw.rotation.x = S.tipo === "rugido" ? 0.7 * w : q < 0.5 ? 0.95 * F.pre * (1 - anFaixa(q, 0.45, 0.5)) : 0.06;
+      for (let i = 0; i < r.segs.length; i++) r.segs[i].rotation.y = anMix(r.segs[i].rotation.y, anAB(sx * 0.3, -sx * 0.16) - agita * 0.25, w);
+      for (let i = 0; i < 4; i++) L[i].rotation.y = anMix(L[i].rotation.y, (i % 2 ? 1 : -1) * (i < 2 ? 1 : -1) * anAB(-0.4, 0.55), w);
+      break;
+    }
+    case "snake": {
+      const n = r.segs.length, seg = s * 0.92 / n, sobe = anAB(0.75, 0.3), g = r.segs;
+      B.rotation.x = 0;
+      B.position.y += 2.4 * seg * Math.sin(sobe);
+      B.position.z = anAB(-0.12, 0.13) * s;
+      g[0].rotation.x = -sobe * 0.6, g[1].rotation.x = -sobe * 0.4, g[3].rotation.x = sobe * 0.6, g[4].rotation.x = sobe * 0.4;
+      for (let i = 1; i < 7; i++) g[i].rotation.y = anMix(g[i].rotation.y, anAB((i % 4 < 2 ? 1 : -1) * 0.95, 0), w);
+      if (s > 3 && q > 0.5) {
+        /* sucuri: depois da mordida o corpo se fecha em volta */
+        const e = Math.sin(Math.PI * anFaixa(q, 0.5, 1));
+        for (let i = 1; i < 10; i++) g[i].rotation.y += 0.55 * e * sx;
+      }
+      r.head.rotation.x = anAB(-0.35, 0.15);
+      r.head.rotation.y = anMix(r.head.rotation.y, 0, w);
+      if (r.B.tongue) r.B.tongue.scale.z = 1;
+      break;
+    }
+    case "groundbird":
+    case "bird": {
+      const voa = a.state === "voando";
+      B.rotation.x = voa ? anAB(-0.35, -0.75) : anAB(-0.2, 0.45);
+      B.position.z = anAB(-0.08, 0.2) * s;
+      if (r.neck) r.neck.rotation.x = anMix(r.neck.rotation.x, anAB(-0.55, 0.85), w);
+      if (r.head) r.head.rotation.x = anMix(r.head.rotation.x, anAB(-0.35, 0.5), w), r.head.rotation.y = anMix(r.head.rotation.y, 0, w);
+      if (voa) for (const l of L) l.rotation.x = anAB(0.2, -1.1);
+      else if (M.kind === "groundbird") for (const l of L) l.rotation.x -= B.rotation.x;
+      break;
+    }
+    case "primate":
+      B.rotation.x = anAB(-0.3, 0.45);
+      B.position.z = anAB(-0.05, 0.2) * s;
+      for (let i = 0; i < 2; i++) {
+        L[i].rotation.x = anMix(L[i].rotation.x, anAB(-2.7, -1.1), w);
+        K[i].rotation.x = anMix(K[i].rotation.x, anAB(-0.7, -0.1), w);
+      }
+      if (r.head) r.head.rotation.x = anAB(-0.2, -0.2);
+      break;
+    case "fish":
+    case "dolphin":
+    case "ray":
+      B.position.z = anAB(-0.14, 0.3) * s;
+      if (r.jaw) r.jaw.rotation.x = q < 0.5 ? 0.6 * F.pre : 0;
+      if (r.segs[0]) r.segs[0].rotation[M.kind === "dolphin" ? "x" : "y"] = anAB(0.5 * sx, -0.35 * sx);
+      break;
+    default:
+      B.rotation.x = anAB(-0.35, 0.12);
+      B.position.z = anAB(-0.08, 0.2) * s;
+      if (r.head && (M.kind === "turtle" || M.kind === "frog")) r.head.position.z = r.fv2.bw.head[2] - r.fv2.bw.body[2] + anAB(-0.05, 0.08) * s;
+  }
+}
+/** Deitar de lado (sono: respira devagar; morte: parado). S.L vai de 0 a 1. */
+function anDeita(r, a, S, M, morto) {
+  const B = r.body, D = anDim(r.fv2), L = r.legs, K = r.knees, l = S.L, t = r.t, lado = a.id & 1 ? 1 : -1;
+  const ajoelha = Math.sin(Math.PI * anFaixa(l, 0, 0.7)), e = Math.pow(anSuave(anFaixa(l, 0.22, 1)), 1.25);
+  const ar = morto ? 0 : Math.sin(t * 1.5 + a.id), lid = r.B.lid;
+  if (lid) lid.scale.setScalar(l > 0.55 ? 1 : 1e-3);
+  if (r.jaw && M.kind === "quad") r.jaw.rotation.x = morto ? 0.22 * e : 0.05 + 0.03 * ar;
+  switch (M.kind) {
+    case "quad": {
+      B.rotation.z = lado * 1.5 * e;
+      B.rotation.x = 0.22 * ajoelha * (1 - e);
+      B.rotation.y = 0;
+      B.position.z = 0;
+      B.position.y = lerp(M.bodyY - ajoelha * M.legLen * 0.35, D.w * 0.98, e);
+      if (r.chest) r.chest.rotation.x = r.chest.rotation.y = 0, r.chest.scale.x = 1 + (morto ? 0 : 0.035 + 0.035 * ar) * e;
+      for (let i = 0; i < 4; i++) {
+        const cima = (i % 2 ? 1 : -1) === lado, f = i < 2;
+        L[i].rotation.x = anMix(L[i].rotation.x, (f ? -0.45 : 0.4) + (cima ? 0.22 : -0.1), l) - (f ? 0.5 * ajoelha * (1 - e) : 0);
+        L[i].rotation.z = (cima ? -lado * 0.42 : 0) * e;
+        if (K[i]) K[i].rotation.x = anMix(K[i].rotation.x, f ? 0.6 : 0.35, l) + (f ? 1.1 : 0.5) * ajoelha * (1 - e);
+      }
+      /* pescoço e cabeça caem até encostar no chão */
+      if (r.neck) r.neck.rotation.x = anMix(r.neck.rotation.x, M.neckLong ? 0.45 : 0.1, e), r.neck.rotation.y = anMix(r.neck.rotation.y, lado * -0.24, e);
+      if (r.head) r.head.rotation.x = anMix(r.head.rotation.x, 0.12, e), r.head.rotation.y = anMix(r.head.rotation.y, lado * -0.12, e), r.head.rotation.z = 0;
+      for (let i = 0; i < r.tails.length; i++) r.tails[i].rotation.x = anMix(r.tails[i].rotation.x, i ? 0.05 : -0.1, e), r.tails[i].rotation.y = anMix(r.tails[i].rotation.y, lado * (i ? 0.05 : 0.22), e);
+      break;
+    }
+    case "sprawl": {
+      /* dormindo: barriga no chão e patas abertas; morto: de barriga para cima */
+      const v = morto ? e : 0;
+      B.rotation.set(0, 0, lado * Math.PI * 0.96 * v);
+      B.position.z = 0;
+      B.position.y = lerp(M.bodyY, D.h * (morto ? 1 : 0.95) + (morto ? Math.sin(Math.PI * v) * D.w * 0.7 : 0.02 * D.h * ar), e);
+      r.head.rotation.x = 0.05 * e;
+      r.head.rotation.y *= 1 - e;
+      r.head.rotation.z = 0;
+      if (r.jaw) r.jaw.rotation.x = morto ? 0.35 * e : 0;
+      for (let i = 0; i < 4; i++) {
+        const u = i % 2 ? 1 : -1;
+        L[i].rotation.y = anMix(L[i].rotation.y, u * (i < 2 ? 0.5 : 0.7), e);
+        L[i].rotation.z = anMix(L[i].rotation.z, morto ? u * -0.25 : u * 0.42, e);
+      }
+      for (let i = 0; i < r.segs.length; i++) r.segs[i].rotation.y = anMix(r.segs[i].rotation.y, lado * 0.16, e);
+      break;
+    }
+    case "groundbird":
+    case "bird": {
+      if (a.y > (AN.g?.world.hf.H(a.x, a.z) ?? 0) + 0.6 && morto) return;
+      B.rotation.z = lado * 1.35 * e;
+      B.rotation.x = 0;
+      B.position.y = lerp(M.bodyY, D.w, e);
+      if (morto) for (let i = 0; i < r.wings.length; i++) {
+        /* asas dobradas junto do corpo */
+        r.wings[i].quaternion.slerp(FV2_QF[i], e);
+        r.wings[i].scale.z = 1 - 0.4 * e;
+        if (r.hands[i]) r.hands[i].quaternion.slerp(FV2_QI, e);
+      }
+      for (let i = 0; i < L.length; i++) L[i] && (L[i].rotation.x = anMix(L[i].rotation.x, i ? 0.5 : 0.15, e));
+      if (r.neck) r.neck.rotation.x = anMix(r.neck.rotation.x, 0.9, e);
+      break;
+    }
+    case "primate":
+      B.rotation.x = -1.45 * e;
+      B.rotation.z = 0;
+      B.position.y = lerp(M.bodyY, D.l * 1.05 + 0.01 * ar * a.sp.size, e);
+      for (let i = 0; i < 4; i++) L[i].rotation.x = anMix(L[i].rotation.x, i < 2 ? -0.15 : -0.1, e), L[i].rotation.z = (i % 2 ? 1 : -1) * (i < 2 ? 0.9 : 0.3) * e, K[i].rotation.x = anMix(K[i].rotation.x, i < 2 ? -0.3 : 0.4, e);
+      break;
+    case "fish":
+    case "dolphin":
+    case "ray":
+      if (!morto) B.rotation.z = lado * (1.2 + 0.1 * ar) * e;
+      break;
+    case "snake":
+      if (morto) B.rotation.z = Math.PI * e;
+      else B.rotation.z = 0;
+      break;
+    default:
+      if (!morto) B.rotation.z = lado * 1.35 * e, B.position.y = lerp(M.bodyY, D.w, e);
+  }
+}
+/* ==== fim [animacoes] ==== */
+
+/* ==== [ajudante] ==== */
+/* Apoio: ícones dos itens novos, botões de toque, textos de ajuda e o guia "Próximos passos" (aba Tarefas). */
+
+/* ---------- ícones (32x32, no estilo de ICON) ---------- */
+{
+  const cabo = (x, y, w, h, a, c = "#7a5330") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="${c}" transform="rotate(${a} 16 16)"/>`;
+  const gira = (a, b) => `<g transform="rotate(${a} 16 16)">${b}</g>`;
+  /* rocha com veios: cada minério tem cor E forma de veio próprias */
+  const rocha = (veio, r = "#7d7a74", l = "#a19d95") => svg(`<path d="M3 22l4-11 9-6 9 5 4 10-6 7H9z" fill="${r}"/><path d="M7 11l9-6 9 5-8 4z" fill="${l}"/><path d="M17 14l8-4 4 10-6 7h-4z" fill="#000" opacity=".14"/>${veio}`);
+  const lingote = (c, l, e, extra = "") => svg(`<path d="M3 23l4-9h15l7 6-3 6H6z" fill="${e}"/><path d="M7 14l3-4h13l-1 4z" fill="${l}"/><path d="M7 14h15l3 12H4z" fill="${c}"/><path d="M22 14l1-4 6 11-4 5z" fill="${e}"/><path d="M9.5 17h10l1.2 5.5H8z" fill="${e}" opacity=".45"/>${extra}`);
+  const dupla = (c, l, e, extra = "") => svg(`<path d="M9 5h12l3 8H6z" fill="${c}"/><path d="M9 5l2-2h11l-1 2z" fill="${l}"/><path d="M21 5l1-2 5 8-3 2z" fill="${e}"/><path d="M4 16h11l2 11H1z" fill="${c}"/><path d="M4 16l1.5-2h10L15 16z" fill="${l}"/><path d="M19 16h9l3 11H17z" fill="${c}"/><path d="M19 16l1-2h8v2z" fill="${l}"/><path d="M15 16l2 11h1.4L17 17z" fill="${e}"/>${extra}`);
+  const picareta = (c, l, e, extra = "") => svg(gira(20, `<rect x="14.4" y="5" width="3.4" height="25" rx="1.5" fill="#7a5330"/><path d="M1 14C5 5 12 3 16 3s11 2 15 11l-3 .6C25 9.500 20 8.500 16 8.500S7 9.500 4 14.600z" fill="${c}"/><path d="M3 11.500C7 5 12 3 16 3s9 2 13 8.500C24 6.500 20 5.500 16 5.500S8 6.500 3 11.500z" fill="${l}"/><rect x="13" y="2.600" width="6.200" height="7" rx="1" fill="${e}"/>${extra}`));
+  const espada = (c, l, g, larg) => svg(gira(45, `<path d="M${16 - larg} 20V3l${larg}-4 ${larg} 4v17z" fill="${c}"/><path d="M16-1v21h-${larg}V3z" fill="${l}"/><rect x="9.500" y="19.500" width="13" height="3" rx="1.500" fill="${g}"/><rect x="14.300" y="22" width="3.400" height="8" fill="#6b4a2c"/><circle cx="16" cy="31" r="2.200" fill="${g}"/>`));
+  const peito = (c, l, e, extra = "") => svg(`<path d="M8 4l5 1.500c1 2.500 5 2.500 6 0L24 4l6 5-3 6-3-1.500V28H8V13.500L5 15 2 9z" fill="${c}"/><path d="M8 4l5 1.500c.6 1.500 1.800 2 3 2V28H8V13.500L5 15 2 9z" fill="${l}"/>${extra}<path d="M8 23h16v2.600H8z" fill="${e}"/>`);
+  const sela = (c, l, e, extra = "") => svg(`<path d="M4 9c3 0 4 4 8 4h7c4 0 4-5 8-6 2 1 1 5-1 8-2 3-5 4-9 4h-5C7 19 3 15 4 9z" fill="${c}"/><path d="M5 10c3 1 4 4.500 7.500 4.500H19c4 0 5-4 7.500-6" stroke="${l}" stroke-width="1.800" fill="none" stroke-linecap="round"/>${extra}`);
+  const estribo = (x, y) => `<path d="M${x} ${y}v5" stroke="#5a3a1c" stroke-width="2"/><path d="M${x - 2.500} ${y + 9.500}v-2.500a2.500 2.500 0 0 1 5 0v2.500z" fill="none" stroke="#c9ccd0" stroke-width="1.600"/>`;
+  const cartucho = (c, l, extra = "", x = 0) => `<g transform="translate(${x} 0)"><rect x="6" y="6" width="9" height="16" rx="1.500" fill="${c}"/><rect x="7.200" y="7" width="2.200" height="14" fill="${l}"/><rect x="5.400" y="20.500" width="10.200" height="6" rx="1" fill="#e0b84a"/><rect x="5.400" y="25" width="10.200" height="2" fill="#a5802c"/>${extra}</g>`;
+  const zzz = (x, y, c = "#fff", k = 1) => `<path d="M${x} ${y}h${5 * k}l-${5 * k} ${5 * k}h${5 * k}" stroke="${c}" stroke-width="${1.7 * k}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const gota = (x, y, c, k = 1) => `<path d="M${x} ${y}c${2.6 * k} ${3 * k} ${3.4 * k} ${5 * k} ${3.4 * k} ${6.4 * k}a${3.4 * k} ${3.4 * k} 0 0 1-${6.8 * k} 0c0-${1.4 * k} ${.8 * k}-${3.4 * k} ${3.4 * k}-${6.4 * k}z" fill="${c}"/>`;
+
+  Object.assign(ICON, {
+    minerio_cobre: rocha('<circle cx="11" cy="18" r="3.200" fill="#e07a34"/><circle cx="19" cy="21" r="3.600" fill="#d9773a"/><circle cx="18" cy="11" r="2.400" fill="#f0a060"/><circle cx="10.200" cy="17" r="1" fill="#ffd0a0"/><circle cx="18" cy="19.800" r="1.200" fill="#ffd0a0"/>'),
+    minerio_estanho: rocha('<path d="M8 15h5v5H8zM17 17h6v6h-6zM15 8h4v3.500h-4zM12 22h3v3h-3z" fill="#dfe8ec"/><path d="M8 15h5v1.600H8zM17 17h6v1.800h-6zM15 8h4v1.200h-4z" fill="#fff"/>', "#5f6468", "#83898d"),
+    minerio_ferro: rocha('<path d="M5 20l6-3 4 3 6-4 7 2M8 25l6-1 5 1 5-3M9 11l6 1 6-3" stroke="#c4602c" stroke-width="2.800" fill="none" stroke-linejoin="round" stroke-linecap="round"/><path d="M5 19.300l6-3 4 3 6-4" stroke="#ee9a5c" stroke-width="1" fill="none"/>', "#6a5650", "#8c746b"),
+    minerio_ouro: rocha('<path d="M8 19l3-4 4 1 1 4-4 3zM18 21l3-4 4 1-1 5-4 1zM14 10l4-3 3 2-3 3z" fill="#f2c62e"/><path d="M8 19l3-4 4 1-4 2zM18 21l3-4 4 1-4 2z" fill="#fff0a0"/><path d="M26 3v6M23 6h6" stroke="#fff6c8" stroke-width="1.600" stroke-linecap="round"/>'),
+    minerio_titanio: rocha('<path d="M8 23l3-10 3 9zM17 24l4-12 3 9zM14 12l5-6 1 5z" fill="#9fc0f2"/><path d="M8 23l3-10 .6 9.700zM17 24l4-12v10.500zM14 12l5-6-1.500 5.500z" fill="#e2eeff"/>', "#3f4656", "#5e6880"),
+    obsidiana: svg('<path d="M6 27L4 17 12 4l8 3 8 11-4 9z" fill="#2a2038"/><path d="M12 4l2 13-10 0z" fill="#4c3d66"/><path d="M12 4l8 3-6 10z" fill="#7c68a6"/><path d="M20 7l8 11-14-1z" fill="#3a2f52"/><path d="M14 17l14 1-4 9z" fill="#1b1426"/><path d="M13 7l3.500 1.500-2 4z" fill="#efe8ff"/>'),
+    carvao: svg('<path d="M3 22l3-7 7-2 5 4-1 8-7 3z" fill="#3a3a42"/><path d="M6 15l7-2 5 4-8 2z" fill="#7b7b87"/><path d="M14 14l3-8 7-1 5 6-3 8-7 1z" fill="#2e2e35"/><path d="M17 6l7-1 5 6-8 1z" fill="#6c6c78"/><path d="M17 25l3-5 7 0 2 5-5 3z" fill="#45454e"/><path d="M20 20l7 0-3 2.500z" fill="#8d8d99"/><path d="M19 7.500l3-.6" stroke="#b9b9c4" stroke-width="1.400" stroke-linecap="round"/>'),
+    enxofre: svg('<path d="M2 26c3-7 8-11 13-11s11 5 15 11c-8 3-20 3-28 0z" fill="#d6c02c"/><path d="M6 23c3-4 6-6 9-6 3 0 5 1 7 3-5-1-11 0-16 3z" fill="#f5ea6a"/><path d="M12 16l2-9 5-2 3 10-5 3z" fill="#f2e04a"/><path d="M14 7l5-2-2 13-2-1z" fill="#fff8a8"/><path d="M22 18l2-6 4 3-1 6z" fill="#e6d23a"/>'),
+    salitre: svg('<path d="M4 25l24 0-3 3H7z" fill="#8d877b"/><path d="M6 25l2-9 4 9zM11 25l3-17 5 17zM18 25l5-13 4 13z" fill="#f4f1e8"/><path d="M8 16l4 9H9zM14 8l5 17h-4zM23 12l4 13h-4z" fill="#cfc9b8"/><path d="M5 8h3M6.500 6.500v3M25 6h3M26.500 4.500v3" stroke="#fff" stroke-width="1.300" stroke-linecap="round"/>'),
+    cristal: svg('<path d="M12 27L9 11l5-8 5 8-1 16z" fill="#8a6cf0"/><path d="M14 3l5 8-5 2-5-2z" fill="#d9ccff"/><path d="M9 11l5 2v14h-2z" fill="#b39bff"/><path d="M19 27l1-11 4-4 4 5-3 10z" fill="#6f50d8"/><path d="M24 12l4 5-4 1.500-4-2.500z" fill="#c9b8ff"/><path d="M4 27l0-8 3-3 3 4 1 7z" fill="#a58af8"/><path d="M4 19l3-3 3 4-3 1z" fill="#e6deff"/>'),
+    latex: svg('<path d="M12 1l9 0-3 9-4 0z" fill="#8a6a48"/><path d="M12 5l8-2" stroke="#5e452c" stroke-width="1.600"/>' + gota(16, 8, "#fffdf4", .85) + '<path d="M5 18h22l-3 11H8z" fill="#9c6b3a"/><path d="M5 18h22l-1 3.500H6z" fill="#7a5330"/><ellipse cx="16" cy="18" rx="11" ry="2.800" fill="#fffdf4"/><ellipse cx="14" cy="17.500" rx="4" ry="1" fill="#ddd8c8"/>'),
+    cipo_sono: svg('<path d="M7 30C5 22 14 21 13 14S20 7 24 2" stroke="#4d7a35" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M13 16c-6 1-9-2-10-6 5-1 9 1 10 6zM15 11c1-5 5-6 9-4-1 4-5 6-9 4z" fill="#6fa548"/><g fill="#8b66d6"><circle cx="21" cy="17" r="3.600"/><circle cx="27" cy="17.500" r="3.200"/><circle cx="24" cy="22.500" r="3.600"/><circle cx="21.500" cy="13" r="2"/></g><circle cx="24.300" cy="18.600" r="2" fill="#f3dc6a"/><circle cx="20" cy="16" r="1" fill="#cbb4f8"/>'),
+    folhas: svg('<path d="M4 25C2 14 9 7 20 6c1 11-5 19-16 19z" fill="#4c9338"/><path d="M4 25C8 17 13 11 20 6" stroke="#a6dc80" stroke-width="1.500" fill="none"/><path d="M13 28c-1-9 5-15 16-15 0 10-6 16-16 15z" fill="#6dbb4f"/><path d="M13 28c4-6 9-11 16-15" stroke="#d2f2b4" stroke-width="1.500" fill="none"/>'),
+    castanha: svg('<path d="M3 19c0-7 5-12 11-11 5 1 7 5 5 9-3 6-9 9-13 7-2-1-3-3-3-5z" fill="#6b3f20"/><path d="M5 18c1-5 5-8 9-7" stroke="#b07a48" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M14 23c2-7 8-11 13-8 3 3 2 9-3 12-5 2-11 1-10-4z" fill="#8a5a30"/><path d="M17 23c1-4 4-6 8-6 1 3-1 6-4 7-2 .8-4 .6-4-1z" fill="#f4e6c4"/>'),
+    insetos: svg('<g stroke="#4a3216" stroke-width="1.500" stroke-linecap="round"><path d="M10 12L5 9M9 16H3M10 20l-5 4M20 12l5-3M21 16h7M20 20l5 4M13 7l-3-5M17 7l3-5"/></g><ellipse cx="15" cy="17.500" rx="6.500" ry="8.500" fill="#8a5a24"/><path d="M15 10v16" stroke="#4a3216" stroke-width="1.300"/><ellipse cx="12.300" cy="15" rx="1.600" ry="3.200" fill="#d29a4c"/><ellipse cx="15" cy="8.500" rx="4" ry="3" fill="#4a3216"/><circle cx="26" cy="27" r="2" fill="#a83a2a"/><circle cx="29" cy="26" r="1.500" fill="#a83a2a"/>'),
+
+    borracha: svg('<ellipse cx="16" cy="21" rx="12" ry="7" fill="#1d1b19"/><ellipse cx="16" cy="17" rx="12" ry="7" fill="#46413b"/><ellipse cx="16" cy="16.500" rx="5" ry="2.700" fill="#1d1b19"/><path d="M7 14.500c2-2.500 5-3.500 8-3.500" stroke="#9a9186" stroke-width="1.800" fill="none" stroke-linecap="round"/><path d="M5 22c3 4 7 5 11 5" stroke="#5e574f" stroke-width="1.200" fill="none"/>'),
+    tijolo: svg('<path d="M2 17h13v8H2zM17 17h13v8H17zM9 7h14v8H9z" fill="#bb5a38"/><path d="M2 17h13v2.200H2zM17 17h13v2.200H17zM9 7h14v2.200H9z" fill="#e08a62"/><path d="M2 23.500h13V25H2zM17 23.500h13V25H17zM9 13.500h14V15H9z" fill="#8a3c22"/>'),
+    pote: svg('<path d="M10 9h12c-1 3 6 5 6 11 0 5-5 9-12 9S4 25 4 20c0-6 7-8 6-11z" fill="#c07a4a"/><path d="M10 9h5c-1 3-6 6-6 11 0 4 2 7 4 8.700C8 28 4 24.500 4 20c0-6 7-8 6-11z" fill="#dd9c6a"/><rect x="8" y="5" width="16" height="4.500" rx="2" fill="#a35f34"/><path d="M5 18l4 3 3.500-3 3.500 3 3.500-3 3.500 3 4-3" stroke="#6e3517" stroke-width="1.800" fill="none"/>'),
+    polvora: svg('<path d="M9 11c-6 5-7 17 0 18h14c7-1 6-13 0-18z" fill="#a5855a"/><path d="M9 11c-6 5-7 17 0 18h3c-4-4-3-13 1-18z" fill="#c8a878"/><path d="M8 5l4 2 4-3 4 3 4-2-2 6H10z" fill="#8d6e46"/><rect x="8.500" y="9.500" width="15" height="2.800" rx="1.200" fill="#d8c07a"/><path d="M16 14.500c4 4 4.500 7 2.500 10h-5c-2-3-1.500-6 2.500-10z" fill="#2c2c31"/><path d="M16 19c1.500 2 1.600 3.500.8 5h-1.600c-.8-1.500-.7-3 .8-5z" fill="#ffb03a"/>'),
+    lingote_bronze: lingote("#c98a3e", "#f0c078", "#8f5a20"),
+    lingote_ferro: lingote("#9da2a8", "#d6dade", "#696e75", '<path d="M8 25l4-1M17 25.300l5-.6" stroke="#b5683c" stroke-width="1.600" stroke-linecap="round"/>'),
+    lingote_ouro: lingote("#f0c832", "#fff2a4", "#b88a14", '<path d="M26 2v8M22 6h8" stroke="#fff6c8" stroke-width="1.800" stroke-linecap="round"/>'),
+    lingote_aco: dupla("#76828f", "#b8c4d0", "#48525d"),
+    lingote_titanio: dupla("#a3bdf0", "#eaf2ff", "#5b78b8", '<path d="M28 1.500v5M25.500 4h5" stroke="#fff" stroke-width="1.500" stroke-linecap="round"/>'),
+
+    dardo_sono: svg('<path d="M7 25L22 10" stroke="#d8c07a" stroke-width="2.200"/><path d="M28 4l-9 3 6 6z" fill="#8a5ce0"/><path d="M28 4l-9 3 3 3z" fill="#c3a4ff"/><circle cx="7" cy="25" r="4" fill="#efe8d8"/><circle cx="6" cy="24" r="1.500" fill="#cbbfa6"/>' + zzz(19, 20, "#cdb4ff", 1.200)),
+    flecha_sono: svg('<path d="M4 28L23 9" stroke="#c9b08a" stroke-width="2.600"/><path d="M29 3l-9 3 6 6z" fill="#8a5ce0"/><path d="M29 3l-9 3 3 3z" fill="#c3a4ff"/><path d="M4 28l1-8 4 4zM4 28l8-1-4-4z" fill="#8a5ce0"/>' + zzz(20, 19, "#cdb4ff", 1.200)),
+    cartucho_sono: svg(cartucho("#7a55cc", "#b79bf5", "", 0) + '<path d="M18 13h7v9h-7z" fill="#efe8d8"/><path d="M18 17h7v5h-7z" fill="#9a78ea"/><path d="M20.700 13V6h1.600v7z" fill="#c9ccd0"/><rect x="17" y="22" width="9" height="4.500" rx="1" fill="#e0b84a"/>' + zzz(25.500, 4, "#cdb4ff", .9)),
+    fumaca_sono: svg('<g fill="#a78be8"><circle cx="10" cy="11" r="5.500"/><circle cx="18" cy="7.500" r="5.500"/><circle cx="24" cy="12.500" r="4.500"/></g><g fill="#d3c2ff"><circle cx="9" cy="9.500" r="2.400"/><circle cx="17" cy="6" r="2.600"/></g><path d="M11 17h10c0 2 4 3 4 7 0 4-4 6-9 6s-9-2-9-6c0-4 4-5 4-7z" fill="#c07a4a"/><rect x="9.500" y="15" width="13" height="3.200" rx="1.500" fill="#8e5230"/><path d="M8 24h16" stroke="#6e3517" stroke-width="1.600"/>'),
+    isca_sono: svg('<path d="M25 2v14a7.500 7.500 0 0 1-15 0v-1" stroke="#c9ccd0" stroke-width="2.400" fill="none" stroke-linecap="round"/><path d="M7 18l3-5 4 3z" fill="#c9ccd0"/><circle cx="25" cy="3" r="2" fill="none" stroke="#c9ccd0" stroke-width="1.500"/><circle cx="17.500" cy="22.500" r="6" fill="#8a5ce0"/><circle cx="15.800" cy="20.500" r="2" fill="#cdb4ff"/><path d="M2 27c3-2 5-2 7 0s5 2 7 0 5-2 7 0 4 2 7 0" stroke="#5fb0e0" stroke-width="2" fill="none"/>'),
+
+    besta: svg(gira(45, '<rect x="14" y="4" width="4" height="26" rx="1.500" fill="#7a5330"/><path d="M1 13C5 6 11 5 16 5s11 1 15 8l-2.500 1C25 9.500 20 8.500 16 8.500S7 9.500 3.500 14z" fill="#5a3c20"/><path d="M2.500 13.500L16 19l13.500-5.500" stroke="#efe8d8" stroke-width="1.200" fill="none"/><path d="M16-1l2.400 4.500h-4.800z" fill="#c9ccd0"/><rect x="15.300" y="3" width="1.400" height="16" fill="#e0c898"/><rect x="18" y="20" width="3" height="5" rx="1" fill="#8d9298"/>')),
+    espingarda: svg(gira(-35, '<rect x="9" y="11.500" width="24" height="2.500" fill="#6d747c"/><rect x="9" y="14.500" width="24" height="2.500" fill="#454b52"/><rect x="15" y="17" width="9" height="3" rx="1" fill="#8a5a32"/><path d="M-1 17l9-5.500h4V18H9l-8 6z" fill="#8a5a32"/><path d="M-1 17l9-5.500h2L0 19z" fill="#b57e4c"/><path d="M9 18c0 3 3.500 3 3.500 0" stroke="#2f3338" stroke-width="1.300" fill="none"/>')),
+    rifle: svg(gira(-35, '<rect x="13" y="14" width="22" height="2" fill="#76828f"/><rect x="8" y="13" width="9" height="4.500" rx="1" fill="#5d6876"/><rect x="8" y="8" width="11" height="3" rx="1.500" fill="#59646f"/><circle cx="19" cy="9.500" r="2" fill="#6fc4f0"/><path d="M10 11v2M16 11v2" stroke="#2a2f36" stroke-width="1.500"/><path d="M-2 16l10-3v4.500H6L-1 23z" fill="#66758a"/><path d="M10 17.500h4l1 5h-4z" fill="#59646f"/><rect x="17" y="16" width="8" height="2.200" rx="1" fill="#8794a6"/>')),
+    cartucho: svg(cartucho("#c8402a", "#f08a70", "", -2) + cartucho("#c8402a", "#f08a70", "", 12)),
+    espada_bronze: espada("#c98a3e", "#f2c680", "#7a4e1c", 3.200),
+    espada_aco: espada("#8796a6", "#e6eef6", "#d9b44a", 2.600),
+    picareta_bronze: picareta("#c07e32", "#f0c078", "#8f5a20"),
+    picareta_ferro: picareta("#8b9097", "#dde1e5", "#5d6269"),
+    picareta_aco: picareta("#4e5a67", "#93a2b2", "#c94a34"),
+    picareta_titanio: picareta("#7f9fe6", "#eaf2ff", "#e6c04a"),
+    machado_ferro: svg(gira(25, '<g transform="translate(-2 1)"><rect x="13" y="2" width="3.600" height="28" rx="1.500" fill="#7a5330"/><path d="M12 4h6c3 0 6-2 9-3 2 5 2 11 0 16-3-2-6-3-9-3h-6z" fill="#9aa0a7"/><path d="M27 1c2 5 2 11 0 16l-2.500-1.500c1.500-4 1.500-9 0-13.500z" fill="#eef1f4"/><rect x="11.500" y="6" width="6.500" height="6" fill="#5d6269"/></g>')),
+
+    sela_leve: sela("#b5794a", "#e8b98a", "#7a4c28", '<path d="M15 19v6" stroke="#7a4c28" stroke-width="2.200"/><path d="M12.300 29v-2a2.700 2.700 0 0 1 5.400 0v2z" fill="none" stroke="#c9ccd0" stroke-width="1.700"/>'),
+    sela_carga: sela("#8a5a34", "#c4915f", "#5a3a1c", '<rect x="2" y="17" width="12" height="12" rx="2" fill="#a88252"/><rect x="18" y="17" width="12" height="12" rx="2" fill="#a88252"/><path d="M2 21h12M18 21h12" stroke="#6b4a28" stroke-width="2"/><rect x="6.500" y="20" width="3" height="4" fill="#e0c070"/><rect x="22.500" y="20" width="3" height="4" fill="#e0c070"/><rect x="8" y="3" width="15" height="6.500" rx="3" fill="#d8c090"/><path d="M12 3v6.500M19 3v6.500" stroke="#8a6a3a" stroke-width="1.500"/>'),
+    sela_reforcada: sela("#5a4a42", "#8d776a", "#2f2622", '<path d="M7 16l8 3.500L24 16l1 9-9.500 5L6 25z" fill="#9aa3ad"/><path d="M7 16l8 3.500V30L6 25z" fill="#cdd4db"/><g fill="#4a525b"><circle cx="9" cy="20" r="1.200"/><circle cx="9" cy="24.500" r="1.200"/><circle cx="22" cy="20" r="1.200"/><circle cx="22" cy="24.500" r="1.200"/></g><path d="M26 2l2 6-4-2z" fill="#cdd4db"/>'),
+    arreio_agua: svg('<ellipse cx="16" cy="13" rx="11" ry="8.500" fill="none" stroke="#3f8f9c" stroke-width="4"/><path d="M6.500 9.500C9 6 12 5 16 5" stroke="#9fe0e8" stroke-width="1.600" fill="none" stroke-linecap="round"/><path d="M16 5v16.500M5.500 13h21" stroke="#2c6a75" stroke-width="2.600"/><circle cx="16" cy="13" r="3.400" fill="#e0b84a"/><circle cx="16" cy="13" r="1.400" fill="#2c6a75"/><path d="M2 27c3-2.500 5-2.500 7 0s5 2.500 7 0 5-2.500 7 0 4 2.500 7 0" stroke="#5fb0e0" stroke-width="2.400" fill="none" stroke-linecap="round"/>'),
+
+    roupa_couro: peito("#80522d", "#a8713f", "#4f3018", '<path d="M16 8v15" stroke="#4f3018" stroke-width="1.500"/><path d="M13.500 10.500l5 2.500M18.500 10.500l-5 2.500M13.500 15.500l5 2.500M18.500 15.500l-5 2.500" stroke="#e8cfa0" stroke-width="1.200"/>'),
+    armadura_bronze: peito("#b87a30", "#eab868", "#7a4a16", '<circle cx="16" cy="15" r="4" fill="#7a4a16"/><circle cx="16" cy="15" r="2.400" fill="#ffdf9a"/>'),
+    armadura_ferro: peito("#83898f", "#c3c8cd", "#4c5157", '<path d="M8.500 14.500h15M8.500 19h15" stroke="#4c5157" stroke-width="1.500"/><g fill="#4c5157"><circle cx="11" cy="11" r="1.100"/><circle cx="21" cy="11" r="1.100"/></g>'),
+    armadura_aco: peito("#4a5665", "#8fa0b3", "#c94a34", '<path d="M16 10l6 4-6 8-6-8z" fill="#c94a34"/><path d="M16 10v12l-6-8z" fill="#ee7a60"/><path d="M2 9l6-5 2 4-5 7zM30 9l-6-5-2 4 5 7z" fill="#d3dce6"/>'),
+    traje_calor: svg('<path d="M9 13L3 18l3 7 3-1v6h14v-6l3 1 3-7-6-5z" fill="#d8652c"/><path d="M9 13L3 18l3 7 3-1v6h4V13z" fill="#f08a4c"/><path d="M8 9c0-5 3-8 8-8s8 3 8 8v3c0 3-3 4-8 4s-8-1-8-4z" fill="#d8652c"/><rect x="10" y="6" width="12" height="6.500" rx="3" fill="#23303c"/><path d="M12 8h5" stroke="#8fd8ff" stroke-width="1.800" stroke-linecap="round"/><path d="M16 18.500c2.800 2.800 3 5 1.700 7.500h-3.400c-1.300-2.500-1.100-4.700 1.700-7.500z" fill="#ffd24a"/>'),
+    bau: svg('<path d="M3 13c0-5 3-8 6-8h14c3 0 6 3 6 8z" fill="#b5824c"/><path d="M5 11c0-3 2-4.500 4-4.500h14" stroke="#dfb27c" stroke-width="1.500" fill="none"/><rect x="3" y="13" width="26" height="14" rx="1" fill="#94663a"/><path d="M3 18h26M3 22.500h26" stroke="#6e4a28" stroke-width="1.200"/><path d="M8 5.500V27M24 5.500V27" stroke="#5d6269" stroke-width="2.600"/><rect x="13" y="11" width="6" height="7" rx="1" fill="#e0b84a"/><circle cx="16" cy="14" r="1.200" fill="#5a3a10"/><path d="M16 14v2.500" stroke="#5a3a10" stroke-width="1.200"/>')
+  });
+}
+
+/* ---------- guia "Próximos passos" (aba Tarefas) ---------- */
+const AJ = { est: null, ic: "", t: 0, html: "" };
+const ajTem = (g, ...ids) => ids.some((id) => AJ.est.f.has(id) || g.player.inv.count(id) > 0);
+/** A mesa existe no mundo? Senão, vale ter fabricado algo que só sai dela. */
+const ajMesa = (g, id, ...prova) => AJ.est.f.has(id) || !!g.ms?.tem?.(id) || prova.some((x) => AJ.est.f.has(x));
+/* [id, ícone, título, como fazer, já fez?] na ordem do jogo */
+const AJ_PASSOS = [
+  ["ferramentas", "machado", "Faça machado e picareta de pedra", "Junte madeira, pedra e fibra. Aba Fabricar.", (g) => ajTem(g, "machado", "machado_ferro") && ajTem(g, "picareta", "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
+  ["bancada", "mesa:bancada", "Construa a bancada", "10 madeiras, 5 pedras e 5 fibras. Aba Construir.", (g) => ajMesa(g, "bancada", "bau")],
+  ["flecheiro", "zarabatana", "Tenha uma zarabatana ou um arco", "Saem na mesa do flecheiro: 15 madeiras, 6 cordas e 5 ossos.", (g) => ajTem(g, "zarabatana", "arco", "besta")],
+  ["sono", "dardo_sono", "Faça munição de sono", "Colha cipó-do-sono na mata fechada e leve ao flecheiro.", (g) => ajTem(g, "dardo_sono", "flecha_sono", "cartucho_sono")],
+  ["domar", "cipo_sono", "Dome uma capivara", "Atire até ela dormir, depois dê capim. Qualquer bicho vale.", () => AJ.est.d > 0],
+  ["sela", "sela", "Faça uma sela", "Na selaria. De couro: cavalo e anta. Leve: pônei, cervo e ema. De carga: búfalo. Reforçada: onça e jacaré.", (g) => ajTem(g, "sela", "sela_leve", "sela_carga", "sela_reforcada", "arreio_agua")],
+  ["montar", "sela_leve", "Monte no seu bicho", "Domado e com a sela certa. Boto e peixe-boi usam arreio de água.", (g) => !!(g.mec?.mount && !g.mec.mount.bravo && !g.mec.mount.rodeo)],
+  ["forno", "tijolo", "Asse tijolos no forno de argila", "Barro vem da beira do rio.", (g) => ajTem(g, "tijolo")],
+  ["cobre", "minerio_cobre", "Ache cobre e estanho", "Rochas com veios na serra. Leve a picareta.", (g) => ajTem(g, "lingote_bronze") || ajTem(g, "minerio_cobre") && ajTem(g, "minerio_estanho")],
+  ["bronze", "lingote_bronze", "Derreta bronze na forja", "3 de cobre e 1 de estanho, com carvão ou madeira.", (g) => ajTem(g, "lingote_bronze")],
+  ["pic_bronze", "picareta_bronze", "Faça a picareta de bronze", "Sai na bigorna. Só ela quebra ferro.", (g) => ajTem(g, "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
+  ["ferro", "lingote_ferro", "Derreta ferro", "Quanto mais longe da praia, mais ferro.", (g) => ajTem(g, "lingote_ferro")],
+  ["armadura", "armadura_ferro", "Vista uma armadura de metal", "Mesa de armadura: bronze, ferro ou aço.", (g) => ajTem(g, "armadura_bronze", "armadura_ferro", "armadura_aco")],
+  ["aco", "lingote_aco", "Faça aço no forno alto", "60 tijolos e 15 lingotes de ferro para construir.", (g) => ajTem(g, "lingote_aco")],
+  ["espingarda", "espingarda", "Faça a espingarda", "Mesa de armas de fogo. Pólvora sai no pilão do pajé.", (g) => ajTem(g, "espingarda")],
+  ["traje", "traje_calor", "Faça o traje contra calor", "O titânio fica no vulcão. Oficina avançada.", (g) => ajTem(g, "traje_calor")]
+];
+const ajIc = (k) => k.startsWith("mesa:") && typeof MS_SVG !== "undefined" ? svg(MS_SVG[k.slice(5)]) : ICON[k] ?? ICON.madeira;
+function ajPassos(g) {
+  const E = AJ.est;
+  let mudou = null;
+  for (const p of AJ_PASSOS) if (!E.ok.has(p[0]) && p[4](g)) {
+    E.ok.add(p[0]);
+    mudou = p;
+  }
+  return mudou;
+}
+function ajHtml() {
+  const E = AJ.est, falta = AJ_PASSOS.filter((p) => !E.ok.has(p[0])), n = AJ_PASSOS.length - falta.length;
+  const li = (p, c) => `<div class="aj-p ${c}">${ajIc(p[1])}<div><b>${esc(p[2])}</b>${c === "ok" ? "" : `<small>${esc(p[3])}</small>`}</div></div>`;
+  return `<h3>Próximos passos <small>${n} de ${AJ_PASSOS.length}</small></h3><div class="prog"><i style="width:${n / AJ_PASSOS.length * 100}%"></i></div>` + (falta.length ? falta.slice(0, 3).map((p, i) => li(p, i ? "dep" : "ja")).join("") : `<p class="note">Você fez todos os passos do guia. A ilha é sua!</p>`) + (n ? `<details ${AJ.aberto ? "open" : ""}><summary>Já feitos (${n})</summary>${AJ_PASSOS.filter((p) => E.ok.has(p[0])).map((p) => li(p, "ok")).join("")}</details>` : "");
+}
+RAMOS.on("init", (g) => {
+  const d = g.ramosSave?.ajudante ?? {}, l = (x) => Array.isArray(x) ? x : [];
+  AJ.est = { ok: new Set(l(d.ok)), f: new Set(l(d.f)), d: Math.max(Number(d.d) || 0, g.world.animals.reduce((n, a) => n + (a.pet ? 1 : 0), 0)) };
+  AJ.t = 1.5;
+  AJ.quieto = true; // save antigo: marca o que já foi feito sem encher a tela de avisos
+});
+RAMOS.on("salva", (o) => {
+  if (AJ.est) o.ajudante = { ok: [...AJ.est.ok], f: [...AJ.est.f], d: AJ.est.d };
+});
+RAMOS.on("fabricou", (id) => AJ.est?.f.add(id));
+RAMOS.on("domou", () => AJ.est && AJ.est.d++);
+RAMOS.on("tick", (dt, g) => {
+  if ((AJ.t -= dt) > 0 || !AJ.est) return;
+  AJ.t = 1;
+  const p = ajPassos(g);
+  if (p && !AJ.quieto) {
+    const prox = AJ_PASSOS.find((x) => !AJ.est.ok.has(x[0]));
+    g.hud.toast(prox ? `Passo do guia feito! Próximo: ${prox[2].toLowerCase()} (J).` : "Você completou o guia!", "g");
+  }
+  AJ.quieto = false;
+});
+{
+  const render = Panel.prototype.render;
+  Panel.prototype.render = function() {
+    const antes = this.lastHtml;
+    render.call(this);
+    if (!this.open || this.tab !== "quests" || !AJ.est) return;
+    let d = this.body.querySelector(".aj-passos");
+    const h = ajHtml();
+    if (d && antes === this.lastHtml && h === AJ.html) return;
+    if (!d) {
+      d = el("div", "aj-passos");
+      this.body.prepend(d);
+      d.addEventListener("toggle", (e) => AJ.aberto = e.target.open, true);
+    }
+    d.innerHTML = AJ.html = h;
+  };
+}
+
+/* ---------- textos de ajuda ---------- */
+{
+  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Ctrl", "mergulhar com boto e peixe-boi"]];
+  const poe = (m) => m.root.querySelector(".keys")?.insertAdjacentHTML("beforeend", novas.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join(""));
+  const main = Menus.prototype.main, pause = Menus.prototype.pause;
+  const toque = (m) => {
+    if (!mfTouch()) return;
+    const h = (ic, b, t) => `<div><i>${ic}</i><span><b>${b}</b> ${t}</span></div>`;
+    m.root.querySelector(".mf-hints")?.insertAdjacentHTML("beforeend", h(AJ_TOQUE.municao, "Munição:", "troca entre normal e de sono") + h(AJ_TOQUE.patada, "Montado:", "o dourado ataca, o de cima é o golpe especial") + h(MF_ICON.interact, "Mesas:", "chegue perto e toque na mão"));
+  };
+  Menus.prototype.main = function(...a) {
+    const r = main.apply(this, a);
+    poe(this);
+    toque(this);
+    return r;
+  };
+  Menus.prototype.pause = function(...a) {
+    const r = pause.apply(this, a);
+    poe(this);
+    toque(this);
+    this.root.querySelector(".keys")?.insertAdjacentHTML("beforebegin", ajPausa());
+    return r;
+  };
+}
+function ajPausa() {
+  const p = AJ.est && AJ_PASSOS.find((x) => !AJ.est.ok.has(x[0]));
+  return p ? `<div class="aj-passos aj-pausa"><div class="aj-p ja">${ajIc(p[1])}<div><b>Próximo passo: ${esc(p[2])}</b><small>${esc(p[3])}</small></div></div></div>` : "";
+}
+
+/* ---------- celular: botões que só aparecem quando servem ---------- */
+const AJ_TOQUE = {
+  municao: MF_SVG('<path d="M4 9h12l-3-3.500M20 15H8l3 3.500"/>'),
+mergulho: MF_SVG('<path d="M12 3v9M8 8.500l4 4 4-4"/><path d="M3 16c2-1.600 4-1.600 6 0s4 1.600 6 0 4-1.600 6 0M3 20.500c2-1.600 4-1.600 6 0s4 1.600 6 0 4-1.600 6 0"/>'),
+  estrela: MF_SVG('<path d="M12 3l2.600 6 6.400.500-4.900 4.200 1.500 6.300L12 16.600 6.400 20l1.500-6.300L3 9.500 9.400 9z"/>'),
+  /* golpes das montarias (tipo do evento anim) */
+  patada: MF_SVG('<path d="M6 4c-1 6 0 11 2 16M12 3.500c-.6 6 0 11.500 1 17M18 4c0 6-.6 11-2 16"/>'),
+  mordida: MF_SVG('<path d="M3 5c5 3 13 3 18 0M3 19c5-3 13-3 18 0M6.500 6.500L8 11l2-3.800M14 7.200l2 3.800 1.500-4.500M6.500 17.500L8 13l2 3.800M14 16.800l2-3.800 1.500 4.500"/>'),
+  chifrada: MF_SVG('<path d="M8 13C2.500 13 2 7 4 3c.8 3.500 2.500 5 5 5.500h6C17.500 8 19.200 6.500 20 3c2 4 1.500 10-4 10"/><path d="M8 11.500v4.500l4 5 4-5v-4.500"/>'),
+  coice: MF_SVG('<path d="M7 20C3 12 5 4 12 4s9 8 5 16h-3.500c3.500-7 2-12-1.500-12s-5 5-1.500 12z"/>'),
+  bicada: MF_SVG('<path d="M3 9c4-5 10-5 12-1l6 3.500-7 1.500c-2 4-7 5-11 3"/><circle cx="10.500" cy="9" r=".9" fill="currentColor"/>'),
+  investida: MF_SVG('<path d="M10 5l7 7-7 7M16 5l5 7-5 7"/><path d="M3 8h6M2 12h9M3 16h6"/>'),
+  rugido: MF_SVG('<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.500 9c1.500 1.800 1.500 4.200 0 6M18.500 6c3 3.600 3 8.400 0 12"/>'),
+  rabada: MF_SVG('<path d="M4 20c9 1 15-3 14-9-.8-4.500-7-4-6.500 0 .3 2.200 3 2 3 .3"/><path d="M4 11c0-4 2-6.500 5-8M9 3H5.500M9 3v3.500"/>')
+};
+/* armas que aceitam mais de uma munição (o ramo mesas manda; a lista daqui é reserva) */
+const AJ_MUN = { arco: ["flecha", "flecha_sono"], besta: ["flecha", "flecha_sono"], zarabatana: ["dardo", "dardo_sono"], espingarda: ["cartucho", "cartucho_sono"] };
+const ajMun = (w) => (typeof msOpcoes === "function" ? msOpcoes(w) : AJ_MUN[w] ?? []).length > 1;
+{
+  /* janela modal do núcleo: marca a página para o CSS esconder os controles, com ou sem toque */
+  const abre = RAMOS.abre, fecha = RAMOS.fecha, H = document.documentElement;
+  RAMOS.abre = function(g, e, f) {
+    abre.call(this, g, e, f);
+    e.classList.add("aj-janela");
+    H.classList.add("aj-modal");
+    if (MB_TOUCH) mbReleaseAll();
+  };
+  RAMOS.fecha = function() {
+    fecha.call(this);
+    if (!this.janela) H.classList.remove("aj-modal");
+  };
+}
+if (MB_TOUCH) {
+  MB_ACT.municao = { k: "KeyT" };
+  MB_ACT.mergulho = { k: "ControlLeft" };
+  MB_ACT.dismount.k = "KeyE"; // Ctrl mergulha com boto e peixe-boi
+  const EST = { raiz: null, mun: null, mont: null, agua: null };
+  const troca = (b, ic, nome) => {
+    if (!b) return;
+    b.querySelector(".ic").innerHTML = ic;
+    b.setAttribute("aria-label", nome);
+  };
+  /** Liga os botões do contexto; só mexe no DOM quando algo muda. */
+  const contexto = (g) => {
+    const r = MB.root;
+    if (!r?.isConnected) return;
+    if (EST.raiz !== r) {
+      Object.assign(EST, { raiz: r, mun: null, mont: null, agua: null });
+      const botao = (act, nome, lbl) => {
+        if (!r.querySelector(`[data-act="${act}"]`)) (r.querySelector(".tb-ctx") ?? r).insertAdjacentHTML("beforeend", `<button class="tb ctx" type="button" data-act="${act}" aria-label="${nome}"><span class="ic">${AJ_TOQUE[act]}</span><span class="lbl">${lbl}</span></button>`);
+      };
+      botao("municao", "Trocar munição", "Munição");
+      botao("mergulho", "Mergulhar", "Mergulho");
+      mbScan();
+    }
+    const livre = !g.uiOpen && !g.dead && !g.ghost && !g.build?.ghost, m = g.mec?.mount;
+    const mont = m && !m.bravo && !m.rodeo ? m.a.sp.id : "", agua = !!mont && !!m.T.agua && livre, mun = livre && !m && !g.ms?.chip && ajMun(g.player.heldItem); // o ramo mesas já põe um botão com a munição e a quantidade
+    if (mun !== EST.mun) r.querySelector('[data-act="municao"]').classList.toggle("show", EST.mun = mun);
+    if (agua !== EST.agua) {
+      r.querySelector('[data-act="mergulho"]').classList.toggle("show", EST.agua = agua);
+      r.classList.toggle("aj-agua", agua);
+    }
+    if (mont !== EST.mont) {
+      EST.mont = mont;
+      r.classList.toggle("aj-mont", !!mont);
+      const G1 = mont && m.T.golpe, G2 = mont && m.T.esp;
+      troca(r.querySelector('[data-act="attack"]'), mont ? AJ_TOQUE[G1?.[0]] ?? AJ_TOQUE.patada : MF_ICON.attack, G1?.[1] ?? "Atacar");
+      troca(r.querySelector('[data-act="aim"]'), mont ? AJ_TOQUE[G2?.[0]] ?? AJ_TOQUE.estrela : MF_ICON.aim, G2?.[1] ?? "Defender");
+      // agachar travado ligado viraria mergulho sem fim
+      const c = r.querySelector('[data-act="crouch"].latched');
+      if (mont && c) {
+        c.classList.remove("latched", "active");
+        mbUp("ControlLeft");
+      }
+    }
+  };
+  let t = 0;
+  RAMOS.on("tick", (dt, g) => {
+    if ((t -= dt) > 0) return;
+    t = 0.1;
+    contexto(g);
+  });
+}
+/* ==== fim [ajudante] ==== */
+
+/* ==== [coordenador] ==== */
+/* O que vale para o jogo inteiro: menos conta por quadro, menos triângulos longe e o evento "matou". Roda depois de todos os ramos. */
+{
+  /* Altura do chão nos mapas antigos: era ruído calculado em toda consulta (40% do passo). Agora cada ponto da grade
+   * de meio metro é calculado uma vez, na primeira consulta depois do carregamento, e o resto é interpolação. */
+  const P = ilHF.prototype, H0 = P.H;
+  P.H = function(x, z) {
+    const A = this.coA, n = this.coN;
+    if (!A) return H0.call(this, x, z);
+    const u = (x + this.coM) * 2, v = (z + this.coM) * 2;
+    if (!(u >= 0 && v >= 0 && u < n - 1 && v < n - 1)) return H0.call(this, x, z);
+    const i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * n + i;
+    let p = A[k], q = A[k + 1], r = A[k + n], s = A[k + n + 1];
+    if (p !== p) p = A[k] = H0.call(this, i / 2 - this.coM, j / 2 - this.coM);
+    if (q !== q) q = A[k + 1] = H0.call(this, (i + 1) / 2 - this.coM, j / 2 - this.coM);
+    if (r !== r) r = A[k + n] = H0.call(this, i / 2 - this.coM, (j + 1) / 2 - this.coM);
+    if (s !== s) s = A[k + n + 1] = H0.call(this, (i + 1) / 2 - this.coM, (j + 1) / 2 - this.coM);
+    return (p + (q - p) * a) * (1 - b) + (r + (s - r) * a) * b;
+  };
+}
+/* Copas simples para longe: blocos de 2 m no lugar de 1 m. De 80 m em diante não se nota. */
+const CO_COPA = { c_tropical: [crownTropical, 11, 1], c_emergente: [crownEmergente, 21, 1], c_palmeira: [crownPalm, 31, 0.8], c_araucaria: [crownAraucaria, 41, 1] };
+const CO_LONGE = 88;
+/* miudezas que somem de longe */
+const CO_MIUDO = ["berries", "cipo_sono", "folhagem", "castanha", "clay"];
+const CO_GEO = {};
+function coCopa(k) {
+  const [f, s, t] = CO_COPA[k.slice(0, -1)], v = f(s + k.at(-1) * 7), C = /* @__PURE__ */ new Map();
+  for (const [x, y, z] of v) {
+    const c = [x + 1 >> 1, y >> 1, z + 1 >> 1], q = c.join();
+    C.set(q, { c, n: (C.get(q)?.n ?? 0) + 1 });
+  }
+  const min = k.startsWith("c_palm") ? 1 : 3;
+  return voxMesh([...C.values()].filter((e) => e.n >= min).map((e) => e.c), t * 2, [-0.5, 0, -0.5]);
+}
+{
+  /* árvore de enfeite derrubada: a altura zero deixava uma placa preta no chão */
+  const tm = ilVeg0.prototype.treeMats;
+  ilVeg0.prototype.treeMats = function(n) {
+    const r = tm.call(this, n);
+    if (n.deco && n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
+    return r;
+  };
+}
+RAMOS.on("init", (g) => {
+  const hf = g.world.hf, V = g.veg, Q = g.Q;
+  if (!hf.ilha) {
+    hf.coM = hf.cfg.half + 20;
+    hf.coN = hf.coM * 4 + 1;
+    hf.coA = new Float32Array(hf.coN * hf.coN).fill(NaN);
+  }
+  /* a máscara do mapa era refeita ponto a ponto, com um quadro novo a cada passo do jogador */
+  g.fog.mask = function() {
+    if (!this.dirty) return this.full;
+    this.dirty = false;
+    const c = this.coC ??= this.full.getContext("2d"), im = this.coI ??= c.createImageData(this.N, this.N), a = this.coU ??= new Uint32Array(im.data.buffer), s = this.seen;
+    for (let i = 0; i < s.length; i++) a[i] = s[i] ? 0 : 0xeb0a0e08;
+    c.putImageData(im, 0, 0);
+    return this.full;
+  };
+  if (Q.dry) return;
+  for (const k of V.kinds.keys()) if (CO_COPA[k.slice(0, -1)]) CO_GEO[k] ??= coCopa(k);
+  const cull = V.cull;
+  V.cull = function(x, z) {
+    cull.call(this, x, z);
+    for (const c of this.chunks.values()) {
+      const longe = Math.hypot(c.cx - x, c.cz - z) > CO_LONGE;
+      if (c.coL === longe && c.coN === c.meshes.size) continue;
+      c.coL = longe;
+      c.coN = c.meshes.size;
+      for (const [k, m] of c.meshes) if (CO_GEO[k]) m.geometry = longe ? CO_GEO[k] : this.kinds.get(k).geo;
+      for (const k of CO_MIUDO) {
+        const m = c.meshes.get(k);
+        if (m) m.visible = !longe;
+      }
+    }
+  };
+  /* sombra das copas: só as faces de fora (no Alto a copa desenha também as de dentro) */
+  if (Q.fancyLeaves && g.perfShadows) for (const [k, p] of g.perfShadows.proxies) {
+    const d = CO_COPA[k.slice(0, -1)];
+    if (d) p.geometry = CO_GEO["s" + k] ??= voxMesh(d[0](d[1] + k.at(-1) * 7), d[2], [-0.5, 0, -0.5]);
+  }
+}, 40);
+/* evento "matou": pelo jogador (golpe, tiro, veneno, montaria) ou por um bicho domado */
+{
+  const dano = Combat.prototype.damageAnimal, morde = MecSys.prototype.petBite;
+  Combat.prototype.damageAnimal = function(a, d, o) {
+    const vivo = a.hp > 0;
+    dano.call(this, a, d, o);
+    if (vivo && a.hp <= 0) RAMOS.emit("matou", a, this.g);
+  };
+  MecSys.prototype.petBite = function(a, t) {
+    const vivo = t.hp > 0;
+    morde.call(this, a, t);
+    if (vivo && t.hp <= 0) RAMOS.emit("matou", t, this.g);
+  };
+}
+/* cavalo rosilho: era cor-de-rosa; o de verdade é castanho-avermelhado com pelos brancos */
+Object.assign(FV2_LOOK.cavalo_pantaneiro.variants.rosilho.look, { base: 9267290, spot: 11439498 });
+/* ==== fim [coordenador] ==== */
+
 let canvas = document.getElementById("gl");
 const menus = new Menus();
 let game = null;

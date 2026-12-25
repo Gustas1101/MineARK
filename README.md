@@ -7,7 +7,7 @@ Jogo de sobrevivência e civilização em 3D no navegador, em visual de blocos, 
 Abra o `index.html` por um servidor web. Abrir com dois cliques não funciona, porque o jogo é um módulo JavaScript. Duas formas de fazer isso:
 
 - **GitHub Pages:** no repositório, vá em *Settings → Pages* e escolha a branch `main` e a pasta `/ (root)`. O GitHub mostra o link do jogo nessa mesma tela depois de alguns minutos.
-- **No computador:** dentro da pasta, rode `python3 -m http.server 8000` e abra `http://localhost:8000`.
+- **No computador:** rode `python3 -m http.server 8000` nesta pasta e abra `http://localhost:8000`.
 
 ## O que tem no jogo
 
@@ -16,7 +16,12 @@ Abra o `index.html` por um servidor web. Abrir com dois cliques não funciona, p
 - **Combate:** golpe com animação, tacape, faca, lança de arremesso, arco e flecha, zarabatana com dardo envenenado e escudo. As armas se desgastam.
 - **Construção estilo ARK:** fundações, paredes, portas, janelas, tetos, escadas e telhados que se encaixam, em madeira e palha ou pedra, com vários andares.
 - **Fauna:** mais de 60 espécies brasileiras, a maioria amazônicas, com andaduras de verdade. Caçar espécies ameaçadas tem consequências na vila.
-- **Domesticar e montar:** anta, búfalo, jacaré e cavalos. A doma de cavalos tem aproximação agachado, comida certa, cabresto e rodeio.
+- **Ilha:** mapa de 2 km x 2 km com praia, mata fechada, serra com cachoeira, caverna e vulcão. Lava, calor e queda machucam; cair em água funda não.
+- **Mesas de trabalho:** 12 mesas, da bancada à oficina avançada, cada uma com suas receitas. Elas usam a mochila e os baús a até 10 m.
+- **Minérios e eras:** cobre e estanho viram bronze, depois vêm ferro, aço e titânio. Cada picareta quebra o minério da era seguinte.
+- **Doma por sono:** adormeça o bicho com dardo, flecha ou cartucho, dê a comida certa e mantenha-o dormindo até a confiança encher.
+- **Montaria:** cada bicho pede a sua sela. De couro: cavalos e anta. Leve: pônei, cervo e ema. De carga: búfalo. Reforçada: onça e jacaré. Arreio de água: boto e peixe-boi. Montado, o ataque é o do bicho.
+- **Guia de progressão:** a aba Tarefas (J) mostra os próximos passos e marca sozinha o que já foi feito.
 - **Pesca:** vara, iscas, minigame de tensão da linha e 12 peixes amazônicos.
 - **Vilas:** casas onde dá para entrar, mobiliadas, com moradores que dormem nas redes. Potes e baús podem ser saqueados, mas pegar algo com dono é roubo.
 
@@ -26,14 +31,18 @@ Abra o `index.html` por um servidor web. Abrir com dois cliques não funciona, p
 |---|---|
 | WASD | andar |
 | Shift | correr ou galopar |
-| Ctrl | agachar |
+| Ctrl | agachar; com boto ou peixe-boi, mergulhar |
 | Espaço | pular |
-| E | interagir, domar, montar ou descer |
-| Clique | atacar ou coletar |
-| Botão direito | defender ou mirar |
+| E | interagir, domar, montar ou descer, abrir mesas e baús |
+| Clique | atacar ou coletar; montado, ataque do bicho |
+| Botão direito | defender ou mirar; montado, ataque especial |
+| T | trocar munição |
 | Tab | inventário |
 | C | fabricar |
 | B | construir |
+| J | tarefas e próximos passos |
+| Q | comer |
+| 1 a 6 | item na mão |
 | M | mapa |
 | V | câmera |
 | L | registro de pesca |
@@ -43,7 +52,7 @@ Na construção: **R** gira a peça, **T** troca o ponto de encaixe, **G** troca
 
 ## No celular
 
-O jogo reconhece tela de toque sozinho e mostra joystick à esquerda e botões à direita. A câmera gira arrastando o dedo e a pinça dá zoom. Botões de contexto aparecem na construção, na pesca e na montaria. Em *Pausa → Controles de toque* dá para ajustar sensibilidade, tamanho e transparência dos botões, modo canhoto, vibração e qualidade gráfica. Jogue com o celular deitado.
+O jogo reconhece tela de toque sozinho e mostra joystick à esquerda e botões à direita. A câmera gira arrastando o dedo e a pinça dá zoom. Botões de contexto aparecem na construção, na pesca, na montaria e com arma de munição na mão (botão *Munição*). Montado, o botão dourado ataca, o de cima faz o golpe especial do bicho e, com boto ou peixe-boi, aparece o de mergulho. Em *Pausa → Controles de toque* dá para ajustar sensibilidade, tamanho e transparência dos botões, modo canhoto, vibração e qualidade gráfica. Jogue com o celular deitado.
 
 ## Jogar com amigos
 
@@ -60,6 +69,5 @@ O contador de FPS fica no alto da tela e pode ser desligado na pausa. Se o jogo 
 ## Arquivos
 
 - `index.html`: página do jogo.
-- `assets/game.js`: o jogo inteiro, com o three.js incluído no começo do arquivo e o código do jogo depois.
-- `assets/game.css`: estilos da interface.
+- `assets/game.js` e `assets/game.css`: o jogo, já montado. São gerados: não edite aqui, a próxima publicação apaga.
 - `servidor/`: servidor das salas online (Cloudflare Workers). Só repassa mensagens entre o anfitrião e os convidados.

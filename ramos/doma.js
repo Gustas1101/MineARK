@@ -8,8 +8,8 @@ const DM_MAX = 20;
 const DM_DIETA = {
   carne: ["carne_crua", "peixe"],
   peixe: ["peixe", "carne_crua"],
-  planta: ["capim", "folhas", "milho", "frutas"],
-  fruta: ["frutas", "milho", "folhas", "castanha", "rapadura"],
+  planta: ["capim", "folhas", "milho", "cenoura", "abobora", "frutas"],
+  fruta: ["frutas", "milho", "abobora", "cenoura", "folhas", "castanha", "rapadura"],
   cavalo: ["milho", "cana", "rapadura", "capim"],
   inseto: ["insetos", "isca_minhoca", "ovo"],
   ovo: ["ovo", "insetos", "carne_crua", "frutas"]

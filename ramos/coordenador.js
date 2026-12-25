@@ -33,15 +33,6 @@ function coCopa(k) {
   const min = k.startsWith("c_palm") ? 1 : 3;
   return voxMesh([...C.values()].filter((e) => e.n >= min).map((e) => e.c), t * 2, [-0.5, 0, -0.5]);
 }
-{
-  /* árvore derrubada some inteira: antes sobrava uma placa ou um toco preto no chão */
-  const tm = ilVeg0.prototype.treeMats;
-  ilVeg0.prototype.treeMats = function(n) {
-    const r = tm.call(this, n);
-    if (n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
-    return r;
-  };
-}
 RAMOS.on("init", (g) => {
   const hf = g.world.hf, V = g.veg, Q = g.Q;
   if (!hf.ilha) {

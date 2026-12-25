@@ -1,5 +1,5 @@
 /* =====================================================================================================
- * ramo ajustes: um mapa só, controles como no Minecraft, árvore cortada some inteira, bichos nadam de verdade
+ * ramo ajustes: um mapa só, controles como no Minecraft, bichos nadam de verdade
  * ===================================================================================================== */
 
 /* ---------- 1. Mapa: só a ilha. Vale e serra continuam no código para abrir mundos salvos antigos. ---------- */
@@ -33,33 +33,8 @@ addEventListener("keydown", (e) => {
 addEventListener("blur", () => CTL.corre = false);
 MB_ACT.run.k = "Correr";
 
-/* ---------- 3. Árvores: cortada, some por inteiro (sem toco) e volta no mesmo lugar ---------- */
-{
-  /* não brota em cima de gente nem de construção: espera mais um pouco */
-  const ocupado = (w, n) => Math.hypot(n.x - w.fw_x, n.z - w.fw_z) < n.r + 2 || IL.mundo?.limpo(n.x, n.z, 0.45) || w.pbs.some((b) => Math.hypot(b.x - n.x, b.z - n.z) < PB[b.kind].r + n.r + 0.5) || !!w.bs?.pointIn && (w.bs.pointIn(n.x, n.y + 0.4, n.z, n.r + 0.5) || w.bs.pointIn(n.x, n.y + 2, n.z, n.r + 0.5));
-  const rg = World.prototype.regen;
-  World.prototype.regen = function(dt) {
-    const p = RAMOS_AJ_G?.player;
-    this.fw_x = p?.x ?? 1e9;
-    this.fw_z = p?.z ?? 1e9;
-    for (const n of this.nodes) if (n.type === "tree" && n.amt < 1 && n.regenT <= dt && ocupado(this, n)) n.regenT = dt + 8;
-    rg.call(this, dt);
-    /* as árvores de paisagem também voltam; as tiradas por uma construção (sem regenT) não */
-    for (const n of this.deco) {
-      if (n.amt >= 1 || !(n.regenT > 0)) continue;
-      n.regenT -= dt;
-      if (n.regenT > 0) continue;
-      if (ocupado(this, n)) n.regenT = 8;
-      else {
-        n.amt = n.max ?? 1;
-        this.changed.add(n);
-      }
-    }
-  };
-}
-let RAMOS_AJ_G = null;
-
-/* ---------- 4. Nado ---------- */
+/* ---------- 3. Nado ---------- */
+let NADO_G = null;
 /* velocidade nadando (m/s); quem não está aqui nada devagar */
 const NADO_VEL = { anta: 4.4, capivara: 3.6, bufalo: 3, onca: 3.8, onca_parda: 3, jaguatirica: 2.4, cervo_pantanal: 3.2, cachorro_vinagre: 2.8 };
 /* estes entram na água por gosto, não só para atravessar */
@@ -74,7 +49,7 @@ const nadoPode = (sp) => sp.plan === "crocodilo" || nadoTerra(sp) && sp.size >= 
 function nadoCala(a) {
   const c = NADO_CALA[a.sp.id];
   if (c) return c;
-  const A = RAMOS_AJ_G?.fauna.rigs.get(a)?.fv2;
+  const A = NADO_G?.fauna.rigs.get(a)?.fv2;
   if (!A) return a.sp.size * 0.36;
   const M = A.meta, h = anDim(A).h;
   return NADO_CALA[a.sp.id] = M.kind === "sprawl" ? M.bodyY * 0.6 + h * 0.25 : M.bodyY + h * 0.35;
@@ -171,7 +146,7 @@ function nadoFreio(a, w, v) {
 /* ondinhas: anéis que nascem no peito de quem nada e se abrem para trás */
 const NADO_ONDA = { l: [], i: 0, t: 0, geo: null };
 RAMOS.on("init", (g) => {
-  RAMOS_AJ_G = g;
+  NADO_G = g;
   CTL.corre = false;
   const N = g.Q.dry ? 8 : 18;
   if (!NADO_ONDA.geo) {
@@ -226,5 +201,5 @@ RAMOS.on("tick", (dt, g) => {
 RAMOS.on("para", () => {
   for (const m of NADO_ONDA.l) m.removeFromParent(), m.material.dispose();
   NADO_ONDA.l = [];
-  RAMOS_AJ_G = null;
+  NADO_G = null;
 });

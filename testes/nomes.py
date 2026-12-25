@@ -2,8 +2,8 @@
 import re
 from comum import *
 sys.path.insert(0,str(R/'ferramentas'))
-PRE={'ilha':'IL','mesas':'MS','mesas_modelos':'MM','doma':'DM','animacoes':'AN','ajudante':'AJ','coordenador':'CO','nucleo':'RAMOS'}
-ORDEM=['nucleo','ilha','mesas_modelos','mesas','doma','animacoes','ajudante','coordenador']
+PRE={'ilha':'IL','mesas':'MS','mesas_modelos':'MM','doma':'DM','animacoes':'AN','ajudante':'AJ','coordenador':'CO','nucleo':'RAMOS','plantas':'PL','arvores':'AR','lavoura':'LV','ajustes':('NADO','CTL')}
+ORDEM=['nucleo','ilha','mesas_modelos','mesas','doma','animacoes','ajudante','coordenador','plantas','arvores','lavoura','ajustes']
 D=re.compile(r'^(?:async\s+)?(const|let|var|class|function)\b\s*\*?\s*(.*)$')
 def nomes(t):
     out=[]
@@ -48,6 +48,6 @@ for r in ORDEM:
     if not f.exists(): continue
     c=re.sub(r'/\*.*?\*/','',f.read_text(encoding='utf8'),flags=re.S)
     if c.count('{')!=c.count('}'): certo(False,f'{r}.css: chaves fechadas')
-    solto=[x.strip() for x in re.findall(r'(?:^|\})\s*([^{}@]+)\{',c) for x in x.split(',') if PRE[r].lower()+'-' not in x.lower() and x.strip()]
+    solto=[x.strip() for x in re.findall(r'(?:^|\})\s*([^{}@]+)\{',c) for x in x.split(',') if str(PRE[r]).lower()+'-' not in x.lower() and x.strip()]
     if solto: print(f'  aviso {r}.css mexe fora do prefixo:',', '.join(sorted(set(solto))[:8]))
 fim('nomes')

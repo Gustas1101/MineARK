@@ -1271,36 +1271,39 @@ function ilMarcos(w, scene) {
 const IL_PIC = { picareta: 1, picareta_bronze: 2, picareta_ferro: 3, picareta_aco: 4, picareta_titanio: 5 };
 const IL_PIC_NOME = ["", "picareta de pedra", "picareta de bronze", "picareta de ferro", "picareta de aço", "picareta de titânio"];
 const IL_FACA = /* @__PURE__ */ new Set(["faca"]);
-/** tipo do ponto de coleta -> item, nível da picareta, cor da rocha simples (reserva) */
+/** tipo do ponto de coleta -> item e nível da picareta */
 const IL_COLETA = {
-  min_cobre: { item: "minerio_cobre", nv: 1, cor: [8020574, 14251834] },
-  min_estanho: { item: "minerio_estanho", nv: 1, cor: [7170672, 12173000] },
-  min_carvao: { item: "carvao", nv: 1, cor: [7105644, 2500138] },
-  min_ferro: { item: "minerio_ferro", nv: 2, cor: [7233367, 14256709] },
-  min_enxofre: { item: "enxofre", nv: 2, cor: [8024170, 15128650] },
-  min_salitre: { item: "salitre", nv: 2, cor: [8355196, 15329498] },
-  min_cristal: { item: "cristal", nv: 2, cor: [6052970, 9071856] },
-  min_ouro: { item: "minerio_ouro", nv: 3, cor: [9145976, 15254074] },
-  min_obsidiana: { item: "obsidiana", nv: 3, cor: [2827059, 5521518] },
-  min_titanio: { item: "minerio_titanio", nv: 4, cor: [6053986, 9412533] },
+  min_cobre: { item: "minerio_cobre", nv: 1 },
+  min_estanho: { item: "minerio_estanho", nv: 1 },
+  min_carvao: { item: "carvao", nv: 1 },
+  min_ferro: { item: "minerio_ferro", nv: 2 },
+  min_enxofre: { item: "enxofre", nv: 2 },
+  min_salitre: { item: "salitre", nv: 2 },
+  min_cristal: { item: "cristal", nv: 2 },
+  min_ouro: { item: "minerio_ouro", nv: 3 },
+  min_obsidiana: { item: "obsidiana", nv: 3 },
+  min_titanio: { item: "minerio_titanio", nv: 4 },
   seringueira: { item: "latex", faca: true },
   cipo_sono: { item: "cipo_sono" },
   castanha: { item: "castanha" },
   cupim: { item: "insetos" },
   folhagem: { item: "folhas" }
 };
-const IL_DIA = 600;
+/** duração do dia, em segundos (a mesma do jogo) */
+const IL_DIA = DAY_LEN;
+/** bicho caçado volta depois deste tempo (s) */
+const IL_CACA = 1200;
 for (const [k, max, regen, label, verb] of [
-  ["min_cobre", 6, 2 * IL_DIA, "Rocha de cobre", "Quebrar"],
-  ["min_estanho", 6, 2 * IL_DIA, "Rocha de estanho", "Quebrar"],
-  ["min_carvao", 7, 2 * IL_DIA, "Rocha de carvão", "Quebrar"],
-  ["min_ferro", 7, 3 * IL_DIA, "Rocha de ferro", "Quebrar"],
-  ["min_enxofre", 6, 2 * IL_DIA, "Rocha de enxofre", "Quebrar"],
-  ["min_salitre", 6, 2 * IL_DIA, "Rocha de salitre", "Quebrar"],
-  ["min_cristal", 5, 4 * IL_DIA, "Cristal", "Quebrar"],
-  ["min_ouro", 4, 4 * IL_DIA, "Rocha de ouro", "Quebrar"],
-  ["min_obsidiana", 5, 3 * IL_DIA, "Obsidiana", "Quebrar"],
-  ["min_titanio", 5, 4 * IL_DIA, "Rocha de titânio", "Quebrar"],
+  ["min_cobre", 6, IL_DIA, "Rocha de cobre", "Quebrar"],
+  ["min_estanho", 6, IL_DIA, "Rocha de estanho", "Quebrar"],
+  ["min_carvao", 7, IL_DIA, "Rocha de carvão", "Quebrar"],
+  ["min_ferro", 7, IL_DIA, "Rocha de ferro", "Quebrar"],
+  ["min_enxofre", 6, IL_DIA, "Rocha de enxofre", "Quebrar"],
+  ["min_salitre", 6, IL_DIA, "Rocha de salitre", "Quebrar"],
+  ["min_cristal", 5, IL_DIA, "Cristal", "Quebrar"],
+  ["min_ouro", 4, IL_DIA, "Rocha de ouro", "Quebrar"],
+  ["min_obsidiana", 5, IL_DIA, "Obsidiana", "Quebrar"],
+  ["min_titanio", 5, IL_DIA, "Rocha de titânio", "Quebrar"],
   ["seringueira", 4, 240, "Seringueira", "Sangrar"],
   ["cipo_sono", 3, 240, "Cipó-do-sono", "Colher"],
   ["castanha", 4, 300, "Castanhas caídas", "Catar"],
@@ -1318,14 +1321,6 @@ function ilCaixas(l) {
   }
   return g;
 }
-function ilRochaSimples(a, b, s) {
-  const r = makeRng(s), l = [[a, 1, 0.75, 0.9, 0, -0.05, 0, 0.1], [a, 0.6, 0.5, 0.6, 0.45, -0.05, 0.2, 0.6], [a, 0.62, 0.45, 0.6, -0.1, 0.62, -0.05, 0.7], [a, 0.5, 0.4, 0.5, -0.45, -0.05, 0.2, 0.3]];
-  for (let i = 0; i < 10; i++) {
-    const q = i * 2.4, y = 0.1 + i * 0.08, d = y > 0.6 ? 0.34 : 0.52;
-    l.push([b, 0.2, 0.2, 0.2, Math.cos(q) * d, y, Math.sin(q) * d, r() * 3, r(), 0]);
-  }
-  return ilCaixas(l);
-}
 /* ---------- vegetação e recursos por pedaço de 64 m ---------- */
 const ilVeg0 = BlockVegetation;
 class ILVeg extends ilVeg0 {
@@ -1338,29 +1333,14 @@ class ILVeg extends ilVeg0 {
   }
   defineKinds() {
     super.defineKinds();
-    const f = flatMat(), dry = this.Q.dry;
-    for (const [k, d] of Object.entries(IL_COLETA)) if (d.cor) {
-      let geo, m = f;
-      if (typeof MMrocha === "function") ({ geo, mat: m } = MMrocha(k.slice(4)));
-      this.kinds.set(k, { geo: geo ?? ilRochaSimples(d.cor[0], d.cor[1], d.nv * 7 + k.length), mat: m, shadow: true });
+    const f = flatMat();
+    for (const [k, d] of Object.entries(IL_COLETA)) if (d.nv) {
+      const { geo, mat: m } = MMrocha(k.slice(4));
+      this.kinds.set(k, { geo, mat: m, shadow: true });
     }
     const P1 = 12105646, P2 = 9998194;
     this.kinds.set("t_sering", { geo: ilCaixas([[P1, 0.62, 1.02, 0.62, 0, -0.02, 0], [P2, 0.65, 0.05, 0.4, 0, 0.34, -0.13], [P2, 0.4, 0.09, 0.65, 0.12, 0.52, 0], [P2, 0.65, 0.04, 0.3, 0, 0.7, 0.18], [9274470, 0.64, 0.03, 0.64, 0, -0.01, 0], [P2, 0.66, 0.012, 0.3, 0, 0.17, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.2, 0.2, 0, 0.5], [P2, 0.66, 0.012, 0.3, 0, 0.23, 0.2, 0, 0.5], [15921888, 0.07, 0.07, 0.03, 0, 0.1, 0.32], [4861980, 0.26, 0.035, 0.24, 0, 0.075, 0.42], [15921888, 0.2, 6e-3, 0.18, 0, 0.109, 0.42]]), mat: f, shadow: true });
-    const fl = [];
-    for (let i = 0; i < 7; i++) {
-      const a = i * 0.9;
-      fl.push([i % 2 ? 4882479 : 3954732, 0.34, 0.05, 1.05, Math.sin(a) * 0.5, 0.35 + i % 3 * 0.16, Math.cos(a) * 0.5, a, -0.45]);
-    }
-    this.kinds.set("folhagem", { geo: ilCaixas(fl), mat: f, shadow: false });
-    const cp = [];
-    for (let i = 0; i < 9; i++) {
-      const a = i * 0.7, h = 0.5 + i % 4 * 0.22;
-      cp.push([i % 2 ? 5195391 : 6114714, 0.09, h, 0.09, Math.sin(a) * 0.34, 0, Math.cos(a) * 0.34, a, 0.2, 0.15], [i % 3 ? 9067222 : 12027090, 0.2, 0.16, 0.2, Math.sin(a) * 0.36, h * 0.92, Math.cos(a) * 0.36, a]);
-    }
-    this.kinds.set("cipo_sono", { geo: ilCaixas(cp), mat: f, shadow: false });
-    this.kinds.set("castanha", { geo: ilCaixas([[6963746, 0.3, 0.28, 0.3, 0, 0, 0, 0.3], [5913114, 0.26, 0.25, 0.26, 0.45, 0, 0.2, 1], [6963746, 0.28, 0.26, 0.28, -0.3, 0, 0.42, 0.7], [9067058, 0.3, 0.1, 0.3, -0.1, 0, -0.45, 0.2], [14206104, 0.1, 0.08, 0.14, -0.06, 0.08, -0.42, 0.9], [5913114, 0.26, 0.24, 0.26, 0.3, 0, -0.35, 2]]), mat: f, shadow: false });
-    this.kinds.set("cupim", { geo: ilCaixas([[9065010, 1.1, 0.7, 1, 0, -0.1, 0, 0.2], [8210986, 0.8, 0.7, 0.75, 0.05, 0.5, 0, 0.7], [9065010, 0.5, 0.6, 0.5, -0.02, 1.1, 0.04, 0.3], [4465176, 0.14, 0.14, 0.1, 0.2, 0.4, 0.5], [4465176, 0.12, 0.12, 0.1, -0.25, 0.9, 0.36]]), mat: f, shadow: true });
-    void dry;
+    for (const k of ["folhagem", "cipo_sono", "castanha", "cupim"]) this.kinds.set(k, { geo: plChao(k), mat: plMat(), shadow: k === "cupim" });
   }
   chunkAt(x, z) {
     return this.fixo ?? super.chunkAt(x, z);
@@ -1450,11 +1430,17 @@ class ILMundo {
       n.amt = m[0];
       n.regenT = m[1];
       if (type === "bush" || type === "clay") n.amt = Math.min(n.max, n.amt + el2 * n.max / R.regen);
-      else if (n.amt < 1) {
+      else {
         n.regenT -= el2;
-        if (n.regenT <= 0) n.amt = n.max;
+        if (n.regenT <= 0) {
+          // nunca volta dentro de construção: tenta de novo daqui a pouco
+          if (n.amt < 1 && type !== "tree" && arOcupado(this.g, x, z, n.r, n.y)) n.regenT = 8;
+          else n.amt = n.max;
+        }
       }
     }
+    arEntra(n, m);
+    if (!m && AR.pronto && n.max && (type === "rock" || type.startsWith("min_")) && arOcupado(this.g, x, z, n.r * 0.5, n.y)) n.amt = 0, n.regenT = 8;
     return n;
   }
   /** Sorteia o que nasce em cada quadrado de 4 m do pedaço. */
@@ -1532,9 +1518,9 @@ class ILMundo {
       if (t || inc > 1 || u2 > Math.min(0.72, td * fill * 0.9)) continue;
       const e2 = b === 1 ? "palmeira" : b === 2 || b === 3 ? a2 < 0.24 ? "emergente" : a2 < 0.82 ? "tropical" : "palmeira" : "tropical";
       if (this.limpo(x, z, 0.45)) continue;
-      c.deco.push(this.no(c, 512 + k, "tree", x, z, { style: e2, s: 0.8 + b2 * 0.6, h: treeHeight(e2, () => d2), ry: Math.floor(d2 * 4) * Math.PI / 2, r: e2 === "emergente" ? 1.1 : 0.45, amt: 1, max: 1, deco: true }));
+      if (arNova(((c.ix + 16) * 32 + c.iz + 16) * 1024 + 512 + k, u2 > Math.min(0.72, td * AR.matoV * 0.9))) continue;
+      c.deco.push(this.no(c, 512 + k, "tree", x, z, { style: e2, s: 0.8 + b2 * 0.6, h: treeHeight(e2, () => d2), ry: Math.floor(d2 * 4) * Math.PI / 2, r: e2 === "emergente" ? 1.1 : 0.45, deco: true }));
     }
-    for (const n of c.deco) if (this.mud.has(n.id) && n.amt >= 1) n.amt = 1;
     for (const l of [c.nodes, c.deco]) for (const n of l) n.col = w.spatial.add({ x: n.x, z: n.z, r: n.r, kind: "node", ref: n, solid: ilSolido(n) });
   }
   /** Plantinhas do chão. */
@@ -1552,6 +1538,7 @@ class ILMundo {
       if (y < IL.MAR + 0.7 || p > (b === 7 ? y < 18 ? 0.5 : 0 : b === 4 || b === 5 ? 0.55 : b === 6 ? 0.4 : 1) || hf.slope(x, z) > 0.9) continue;
       if (hf.sites.some((q) => Math.hypot(q.x - x, q.z - z) < q.r * 0.85) || b === 4 && y > 60 && ilRioAlto(x, z)[0] < 1) continue;
       const mata = ilFb(x * 0.03 + 7, z * 0.03) > 0.46 && ilCampo(x, z) < 0.4, key = mata ? roll < 0.55 ? "g_fern" : roll < 0.95 ? "g_grass" : "g_flower" : roll < 0.84 ? "g_grass" : roll < 0.92 ? "g_flower" : roll < 0.97 ? "g_flower2" : "g_fern";
+      if (lvOcupa(x, z, 0.2) || arOcupado(this.g, x, z, 0.35, y)) continue;
       V.q.setFromAxisAngle(V.up, g);
       V.fixo = c;
       V.put(c, key, new Matrix4().compose(V.v.set(x, y - 0.03, z), V.q, V.s.setScalar(s)), new Color().setScalar(t));
@@ -1583,13 +1570,15 @@ class ILMundo {
     c.capim = true;
   }
   guarda(n) {
-    if (n.amt < n.max) this.mud.set(n.id, [Math.round(n.amt * 10) / 10, Math.round(n.amt < 1 && !n.regenT ? 2 * IL_DIA : n.regenT), Math.round(this.agora())]);
+    // árvore cortada fica anotada no ramo [arvores], para sempre
+    if (n.amt < n.max && !(n.type === "tree" && n.amt < 1)) this.mud.set(n.id, [Math.round(n.amt * 10) / 10, Math.round(n.regenT > 0 ? n.regenT : RES_INFO[n.type].regen), Math.round(this.agora())]);
     else this.mud.delete(n.id);
   }
   tira(k, c) {
     const V = this.veg, fora = new Set(c.nodes), fd = new Set(c.deco);
     for (const l of [c.nodes, c.deco]) for (const n of l) {
       this.guarda(n);
+      if (n.type === "tree") arSai(n);
       this.w.spatial.remove(n.col);
       V.slots.delete(n);
     }
@@ -1663,7 +1652,8 @@ class ILMundo {
     for (const c of this.ped.values()) for (const l of [c.nodes, c.deco]) for (const n of l) this.guarda(n);
     for (const n of this.cav?.nodes ?? []) this.guarda(n);
     const t = this.agora(), m = [];
-    for (const [id, v] of this.mud) if (t - v[2] < 5 * IL_DIA) m.push([id, ...v]);
+    for (const [id, v] of this.mud) if (t - v[2] < Math.max(v[1], 300) + 60) m.push([id, ...v]);
+      else this.mud.delete(id);
     return m.slice(-6e3);
   }
 }
@@ -1730,7 +1720,7 @@ Object.assign(ILMundo.prototype, {
   /** Um grupo de bichos em volta de (x, z), menos os que já foram domados ou caçados há pouco. */
   grupo(L, sp, b, x, z, key, gid, r) {
     const { hf, w } = this, m = this.mortos.get(key);
-    if (m !== void 0 && this.agora() - m < 2 * IL_DIA) return;
+    if (m !== void 0 && this.agora() - m < IL_CACA) return;
     const q = sp.groupMin + Math.floor(r() * (sp.groupMax - sp.groupMin + 1)) - (this.levados.get(key) ?? 0);
     for (let i = 0; i < q; i++) {
       let ox = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6, oz = sp.plan === "formiga" ? 0 : (r() - 0.5) * 6;
@@ -1817,7 +1807,7 @@ Object.assign(ILMundo.prototype, {
     for (const [id, sala, q] of [["morcego_vampiro", "ferro", 5], ["tarantula", "ferro", 3], ["escorpiao", "ferro", 2], ["morcego_vampiro", "lago", 4], ["escorpiao", "lago", 3], ["surucucu", "lago", 1], ["tarantula", "cristal", 3], ["escorpiao", "cristal", 3], ["morcego_vampiro", "cristal", 3], ["lagarto_fogo", "lava", 1], ["escorpiao", "lava", 3]]) {
       const sp = SPECIES[id], h = N[sala], key = "cav:" + id + sala, m = this.mortos.get(key);
       gid++;
-      if (m && this.agora() - m < 2 * IL_DIA) continue;
+      if (m && this.agora() - m < IL_CACA) continue;
       for (let i = 0; i < q; i++) for (let t = 0; t < 30; t++) {
         const a = r() * TAU, d = Math.sqrt(r()) * h.r * 0.85, x = h.x + Math.cos(a) * d, z = h.z + Math.sin(a) * d;
         const b = ilCtx(hf, x, h.y + 1, z, () => {
@@ -2208,8 +2198,10 @@ RAMOS.on("init", (g) => {
   const dry = !!g.Q.dry, sc = g.gfx.scene, p = g.player;
   ILC.faz();
   const m = IL.mundo = new ILMundo(g);
-  for (const [id, a, r, t] of s?.mud ?? []) m.mud.set(id, [a, r, t]);
-  for (const [k, t] of s?.mortos ?? []) m.mortos.set(k, t);
+  // até a versão 1 o dia tinha 600 s: as marcas de tempo esticam junto
+  const kT = (s?.v ?? 2) < 2 ? IL_DIA / 600 : 1;
+  for (const [id, a, r, t] of s?.mud ?? []) m.mud.set(id, [a, Math.min(r, IL_DIA), Math.round(t * kT)]);
+  for (const [k, t] of s?.mortos ?? []) m.mortos.set(k, t * kT);
   for (const [k, n] of s?.levados ?? []) m.levados.set(k, n);
   for (const q of [...s?.limpos ?? [], ...IL.limposCedo ?? []]) if (!m.limpos.some((o) => o[0] === q[0] && o[1] === q[1] && o[2] >= q[2])) m.limpos.push(q);
   IL.limposCedo = null;
@@ -2393,7 +2385,7 @@ RAMOS.on("salva", (o, g) => {
   const m = IL.mundo, w = g.world;
   if (!w.hf.ilha || !m) return;
   const t = m.agora();
-  o.ilha = { v: 1, y: Math.round(g.player.y * 100) / 100, mud: m.salva(), limpos: m.limpos.slice(-3e3), mortos: [...m.mortos].filter(([, v]) => t - v < 2 * IL_DIA), levados: [...m.levados], pb: w.pbs.map((b, i) => b.ilCav ? i : -1).filter((i) => i >= 0) };
+  o.ilha = { v: 2, y: Math.round(g.player.y * 100) / 100, mud: m.salva(), limpos: m.limpos.slice(-3e3), mortos: [...m.mortos].filter(([, v]) => t - v < IL_CACA), levados: [...m.levados], pb: w.pbs.map((b, i) => b.ilCav ? i : -1).filter((i) => i >= 0) };
 });
 {
   const ser = Game.prototype.serialize;

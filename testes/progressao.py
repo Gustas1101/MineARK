@@ -69,7 +69,7 @@ with abre('vale','baixo') as j:
     # --- guia ---
     if tem('AJ'):
         j.roda('RAMOS.fecha();G.closeUI()'); j.passa(2.5); f=j.e('AJ_PASSOS.filter(p=>!AJ.est.ok.has(p[0])).map(p=>p[0])')
-        certo(not [x for x in f if x!='montar' and (MS or x not in('bancada','forno')) and (ILH or x!='cobre')],'guia marcou os passos sozinho',f)
+        certo(not [x for x in f if x not in('montar','muda','roca') and (MS or x not in('bancada','forno')) and (ILH or x!='cobre')],'guia marcou os passos sozinho',f)
     certo(not j.erros,'zero erros no console',j.erros[:4])
 if not ILH: pula('minerio','ramo ilha nao esta nesta montagem')
 else:

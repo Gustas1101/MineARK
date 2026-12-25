@@ -27,7 +27,9 @@ const AN_METAL = { bronze: [13208126, 10513192], ferro: [12041410, 8620180], aco
 const AN_ITENS = {
   espada_bronze: ["espada", "bronze"], espada_aco: ["espada", "aco"],
   picareta_bronze: ["picareta", "bronze"], picareta_ferro: ["picareta", "ferro"], picareta_aco: ["picareta", "aco"], picareta_titanio: ["picareta", "titanio"],
-  machado_ferro: ["machado", "ferro"], besta: ["besta"], espingarda: ["espingarda"], rifle: ["rifle"]
+  machado_ferro: ["machado", "ferro"], besta: ["besta"], espingarda: ["espingarda"], rifle: ["rifle"],
+  muda_tropical: ["muda", "tropical"], muda_emergente: ["muda", "emergente"], muda_palmeira: ["muda", "palmeira"], muda_araucaria: ["muda", "tropical"],
+  semente_cenoura: ["semente", 0xf0812c], semente_batata: ["semente", 0xe2b878], semente_mandioca: ["semente", 0x9c6e3e], semente_milho: ["semente", 0xf2c62e], semente_abobora: ["semente", 0xfff3d6]
 };
 /** família de movimento de cada item da mão */
 function anFamilia(id) {
@@ -42,7 +44,7 @@ const AN_PEGA = {
   porrete: [[0, 0.1, 0], [0, -0.07, 0]], machado: [[0, 0.16, 0], [0, -0.05, 0]], picareta: [[0, 0.16, 0], [0, -0.05, 0]],
   lanca: [[0, 0, 0], [0, 0.5, 0]], espada: [[0, 0, 0], null], faca: [[0, 0, 0], null], tocha: [[0, 0, 0], null], punho: [[0, 0, 0], null],
   besta: [[0, -0.06, -0.02], [0, -0.05, 0.24]], espingarda: [[0, -0.06, -0.02], [0, -0.03, 0.27]], rifle: [[0, -0.06, -0.02], [0, -0.05, 0.25]],
-  zarabatana: [[0, -0.12, 0], [0, 0.1, 0]]
+  zarabatana: [[0, -0.12, 0], [0, 0.1, 0]], muda: [[0, 0, 0], null], semente: [[0, 0, 0], null]
 };
 function anModelo(g, id) {
   const f = AN_ITENS[id], wood = mat(PAL.woodDark), rope = mat(PAL.rope), leather = mat(5913122);
@@ -89,6 +91,13 @@ function anModelo(g, id) {
     }
   } else if (k === "machado") {
     g.add(box$1(wood, 0.045, 0.66, 0.045, 0, 0.21, 0), box$1(m2, 0.07, 0.12, 0.09, 0, 0.45, 0), box$1(m1, 0.04, 0.15, 0.1, 0, 0.45, 0.08), box$1(m1, 0.03, 0.23, 0.06, 0, 0.45, 0.15), box$1(m2, 0.05, 0.08, 0.06, 0, 0.45, -0.065));
+  } else if (k === "muda") {
+    const p = mesh(plMuda(m), plMat(), 0, -0.02, 0.05);
+    p.scale.setScalar(0.62);
+    g.add(p);
+  } else if (k === "semente") {
+    /* saquinho aberto, com a cor da cultura aparecendo em cima */
+    g.add(box$1(mat(13215088), 0.15, 0.14, 0.13, 0, -0.04, 0.06), box$1(mat(8016688), 0.12, 0.025, 0.1, 0, 0.04, 0.06), box$1(mat(15517846), 0.17, 0.035, 0.15, 0, 0.07, 0.06), box$1(mat(m), 0.12, 0.03, 0.1, 0, 0.085, 0.06));
   } else if (k === "besta") {
     g.add(box$1(wood, 0.06, 0.075, 0.66, 0, 0, 0.12), box$1(wood, 0.055, 0.13, 0.12, 0, -0.03, -0.26), box$1(wood, 0.045, 0.12, 0.05, 0, -0.07, -0.02), box$1(mat(7302769), 0.07, 0.05, 0.06, 0, 0.03, 0.02));
     const aco = mat(8620180);

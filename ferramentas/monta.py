@@ -3,7 +3,7 @@
 uso: monta.py [saida] [--so nucleo,doma,...] [--teste]   (sem --so usa ORDEM inteira, pulando o que ainda nao existe)"""
 import sys,json,shutil,pathlib,subprocess
 R=pathlib.Path(__file__).resolve().parent.parent
-ORDEM=['nucleo','ilha','mesas_modelos','mesas','doma','animacoes','ajudante','coordenador','ajustes']
+ORDEM=['nucleo','ilha','mesas_modelos','mesas','doma','animacoes','ajudante','coordenador','plantas','arvores','lavoura','ajustes']
 a=sys.argv[1:]; teste='--teste' in a; so=None
 if '--so' in a: i=a.index('--so'); so=a[i+1].split(','); del a[i:i+2]
 a=[x for x in a if x!='--teste']; out=R/(a[0] if a else 'dist/tudo')

@@ -1,160 +1,160 @@
 {
  "pasta": "dist/tudo",
- "quando": "2026-12-24 21:18",
+ "quando": "2026-12-24 22:24",
  "medidas": {
   "ilha/medio": {
    "base": {
-    "ms": 1.78,
-    "triangulos": 292198,
-    "chamadas": 150,
-    "carga": 1509
+    "ms": 2.2,
+    "triangulos": 292051,
+    "chamadas": 149,
+    "carga": 1636
    },
    "agora": {
-    "ms": 0.66,
-    "triangulos": 162122,
+    "ms": 0.43,
+    "triangulos": 166622,
     "chamadas": 143,
-    "carga": 2096
+    "carga": 2272
    },
    "mapa_novo": true
   },
   "ilha/baixo": {
    "base": {
-    "ms": 0.77,
+    "ms": 0.76,
     "triangulos": 121186,
     "chamadas": 66,
-    "carga": 808
+    "carga": 897
    },
    "agora": {
-    "ms": 0.26,
-    "triangulos": 46502,
+    "ms": 0.3,
+    "triangulos": 47068,
     "chamadas": 50,
-    "carga": 1483
+    "carga": 1926
    },
    "mapa_novo": true
   },
   "vale/medio": {
    "base": {
-    "ms": 1.81,
-    "triangulos": 291976,
+    "ms": 2.16,
+    "triangulos": 291703,
     "chamadas": 148,
-    "carga": 1477
+    "carga": 1599
    },
    "agora": {
-    "ms": 1.23,
-    "triangulos": 243118,
-    "chamadas": 146,
-    "carga": 1530
+    "ms": 1.52,
+    "triangulos": 245073,
+    "chamadas": 148,
+    "carga": 1862
    },
    "mapa_novo": false
   },
   "vale/baixo": {
    "base": {
-    "ms": 0.7,
-    "triangulos": 121186,
+    "ms": 0.79,
+    "triangulos": 121150,
     "chamadas": 66,
-    "carga": 782
+    "carga": 870
    },
    "agora": {
-    "ms": 0.71,
-    "triangulos": 121507,
+    "ms": 1.04,
+    "triangulos": 121327,
     "chamadas": 66,
-    "carga": 849
+    "carga": 1041
    },
    "mapa_novo": false
   },
   "serra/medio": {
    "base": {
-    "ms": 1.37,
-    "triangulos": 283164,
-    "chamadas": 168,
-    "carga": 1413
+    "ms": 1.57,
+    "triangulos": 283544,
+    "chamadas": 170,
+    "carga": 1415
    },
    "agora": {
     "ms": 1.03,
-    "triangulos": 241400,
+    "triangulos": 244926,
     "chamadas": 166,
-    "carga": 1358
+    "carga": 1573
    },
    "mapa_novo": false
   },
   "serra/baixo": {
    "base": {
-    "ms": 0.5,
-    "triangulos": 103477,
-    "chamadas": 70,
-    "carga": 656
+    "ms": 0.55,
+    "triangulos": 103321,
+    "chamadas": 69,
+    "carga": 731
    },
    "agora": {
-    "ms": 0.51,
-    "triangulos": 103660,
-    "chamadas": 68,
-    "carga": 668
+    "ms": 0.6,
+    "triangulos": 106470,
+    "chamadas": 67,
+    "carga": 718
    },
    "mapa_novo": false
   },
   "ilha/medio/pior lugar": {
    "agora": {
-    "ms": 1,
-    "triangulos": 399067,
-    "chamadas": 266
+    "ms": 0.91,
+    "triangulos": 454831,
+    "chamadas": 280
    },
    "onde": {
     "ms": [
      -600,
-     300
+     -300
     ],
     "triangulos": [
-     -600,
+     -300,
      0
     ],
     "chamadas": [
-     0,
-     300
+     -300,
+     0
     ]
    }
   },
   "vale/medio/base cheia": {
    "antes": {
-    "ms": 1.1066666666670548,
-    "triangulos": 266351,
+    "ms": 1.3433333333426465,
+    "triangulos": 266387,
     "chamadas": 144
    },
    "agora": {
-    "ms": 1.3566666666670548,
+    "ms": 1.5633333333302288,
     "triangulos": 283583,
     "chamadas": 186
    }
   },
   "ilha/baixo/pior lugar": {
    "agora": {
-    "ms": 0.49,
-    "triangulos": 99032,
-    "chamadas": 89
+    "ms": 0.52,
+    "triangulos": 127350,
+    "chamadas": 100
    },
    "onde": {
     "ms": [
-     -600,
-     -300
+     -474,
+     345
     ],
     "triangulos": [
-     300,
-     600
+     -300,
+     0
     ],
     "chamadas": [
-     600,
-     -300
+     -300,
+     0
     ]
    }
   },
   "vale/baixo/base cheia": {
    "antes": {
-    "ms": 1.0433333333329453,
-    "triangulos": 142370,
+    "ms": 0.9733333333395422,
+    "triangulos": 142478,
     "chamadas": 81
    },
    "agora": {
-    "ms": 0.6700000000011641,
-    "triangulos": 158726,
+    "ms": 0.6666666666666666,
+    "triangulos": 158762,
     "chamadas": 109
    }
   }

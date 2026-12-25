@@ -1,4 +1,4 @@
-"""So a ilha no menu, controles (Shift agacha, W duas vezes corre), arvore cortada some e volta, bichos nadam."""
+"""So a ilha no menu, controles (Shift agacha, W duas vezes corre), bichos nadam. (arvores: testes/arvores.py)"""
 from comum import *
 import os
 FOTO=os.environ.get('FOTOS')
@@ -12,14 +12,6 @@ with abre('ilha',os.environ.get('NIVEL','baixo')) as j:
       K('keydown','ShiftLeft');anda(3);o.agacha=!!p.char.crouching;o.agCorre=p.sprinting;K('keyup','ShiftLeft');anda(3);o.levanta=!p.char.crouching;
       K('keyup','KeyW');anda(3);o.solta=p.sprinting||CTL.corre;return o""")
     certo(r=={'um':False,'dois':True,'segue':True,'agacha':True,'agCorre':False,'levanta':True,'solta':False},'Shift agacha e dois toques no W correm',r)
-    # --- arvores ---
-    for deco in ('false','true'):
-        r=j.roda(f"""const w=G.world,p=G.player,n=(({deco})?w.deco:w.nodes).filter(n=>n.type==='tree'&&n.amt>=1&&Math.hypot(n.x-p.x,n.z-p.z)>8)[0];
-          w.harvest(n,9);const m=G.veg.treeMats(n),c=n.col,o=[m.trunk.getMaxScaleOnAxis()<1e-6&&m.crown.getMaxScaleOnAxis()<1e-6,!c.solid()];const x=n.x,z=n.z;
-          let t=0;while(n.amt<1&&t<400){{w.regen(1);t++}}return [...o,t,n.x===x&&n.z===z,c.solid()]""")
-        certo(r[0] and r[1] and 170<r[2]<200 and r[3] and r[4],f'arvore some inteira e volta no lugar em 3 min (deco={deco})',r)
-    r=j.roda("const w=G.world,p=G.player,n=w.nodes.find(n=>n.type==='tree'&&n.amt>=1);w.harvest(n,9);p.x=n.x;p.z=n.z;for(let i=0;i<220;i++)w.regen(1);const a=n.amt;p.x+=9;for(let i=0;i<20;i++)w.regen(1);return [a,n.amt>=1]")
-    certo(r==[0,True],'arvore nao brota em cima do jogador',r)
     # --- nado ---
     ag=j.roda("""const hf=G.world.hf;let b=null;for(let r=0;r<900&&!b;r+=4)for(let a=0;a<24&&!b;a++){const x=-60+Math.cos(a*.262)*r,z=260+Math.sin(a*.262)*r;let ok=true;for(let k=0;k<8&&ok;k++)for(const q of [0,5,10])if(hf.waterDepth(x+Math.cos(k*.785)*q,z+Math.sin(k*.785)*q)<2)ok=false;if(ok)b=[x,z]}return b""")
     certo(ag,'achei agua funda')

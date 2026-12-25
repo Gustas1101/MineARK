@@ -532,16 +532,16 @@ function MMmodelo(id) {
 /* ---------- rochas de minério ---------- */
 /* [pedra, pedra escura, veio, veio claro, jeito] */
 const MM_ROCHA = {
-  ferro: [8017989, 6176819, 13132842, 15112264, "veio"],
+  ferro: [0x9a705c, 0x7e5a48, 13132842, 15112264, "veio"],
   cobre: [8553090, 6447714, 14248762, 4892816, "veio"],
-  estanho: [7169395, 5524572, 13226454, 15660788, "veio"],
-  carvao: [8026746, 6381921, 1579036, 3289654, "veio"],
+  estanho: [0x868090, 0x6a6476, 13226454, 15660788, "veio"],
+  carvao: [0x8c8c8c, 0x757373, 0x2b2b33, 0x474751, "veio"],
   ouro: [9078382, 6972498, 15778343, 16771450, "veio"],
-  titanio: [4933202, 3551550, 10467523, 14215423, "veio"],
+  titanio: [0x6d6880, 0x565268, 10467523, 14215423, "veio"],
   enxofre: [8221284, 6248518, 15128906, 16774253, "crosta"],
   salitre: [8551278, 6709329, 15395034, 16777215, "crosta"],
-  obsidiana: [4010834, 3286337, 5982070, 11573468, "lasca"],
-  cristal: [5261413, 3813697, 9072880, 13285631, "cristal"]
+  obsidiana: [0x5f5080, 0x54457a, 0x7a66a8, 11573468, "lasca"],
+  cristal: [0x6e6690, 0x564c74, 9072880, 13285631, "cristal"]
 };
 /** Só o cristal (cor clara e azulada) brilha no escuro; a pedra em volta não. */
 function MMbrilho() {

@@ -7,7 +7,7 @@ Jogo de navegador (three.js embutido, tudo em UM módulo). Dono: Gustavo. Textos
 - `patches/<seu>.json`: remendos mínimos na base, lista de {por, acha, troca}; `acha` precisa aparecer exatamente 1 vez. Use só quando envolver um prototype não resolver.
 - `ramos/nucleo.js`: base comum (eventos, itens, janela). NÃO edite; se faltar algo, faça no seu ramo e diga no relatório.
 - Montar: `python3 ferramentas/monta.py dist/<seu> --teste --so nucleo,<seu>`. Testar: `ferramentas/joga.py` (robô; leia o cabeçalho). Rascunhos em /tmp/<seu>/. Não mexa em dist/ dos outros. Não faça commit nem push.
-- Durante o trabalho em paralelo cada ramo funcionava sozinho; agora o jogo é sempre montado inteiro. Cada coisa tem UM dono: modelos na mão e poses = animacoes; munição, receitas e dano no jogador = mesas; sono, doma e montaria = doma; chão, água, recursos e bichos da ilha = ilha. Não crie reserva duplicada em outro ramo (cheque `typeof X !== "undefined"` ou use eventos). Prefixo próprio em tudo que declarar (const/func/class/CSS): ilha=`IL`, mesas=`MS`, mesas_modelos=`MM`, doma=`DM`, animacoes=`AN`, ajudante=`AJ`, coordenador=`CO`. Nome global repetido quebra o jogo inteiro.
+- Cada coisa tem UM dono: modelos na mão e poses = animacoes; munição, receitas e dano no jogador = mesas; sono, doma e montaria = doma; chão, água, recursos e bichos da ilha = ilha. Não crie reserva duplicada em outro ramo (cheque `typeof X !== "undefined"` ou use eventos). Prefixo próprio em tudo que declarar (const/func/class/CSS): ilha=`IL`, mesas=`MS`, mesas_modelos=`MM`, doma=`DM`, animacoes=`AN`, ajudante=`AJ`, coordenador=`CO`, plantas=`PL`, arvores=`AR`, lavoura=`LV`, ajustes=`NADO`/`CTL`. Nome global repetido quebra o jogo inteiro.
 
 ## Núcleo (`RAMOS`)
 Eventos: `RAMOS.on(ev, fn, prio)`, `RAMOS.emit`, `RAMOS.pede` (primeira resposta != undefined).
@@ -44,8 +44,19 @@ Maquete da ilha (visual e formas aprovados): /home/claude/ilha2/index.html (cód
 - Nos mapas antigos a altura vem de uma grade de 0,5 m preenchida na primeira consulta (coordenador). Quem mudar o relevo depois do `init` precisa limpar `hf.coA`.
 - Nada de laço grande num quadro só: `ILMundo.obra` é um gerador que gasta 1,5 ms por vez. Copas a mais de 88 m usam o modelo simples.
 - Nenhuma espécie pode faltar na ilha: `IL_MIN` garante grupos em todos os níveis gráficos. Espécie nova entra em `IL_FAUNA` e em `DM_ESP`.
-- Antes de publicar: `testes/tudo.sh`, `python3 testes/fumaca.py --longo`, `ferramentas/publica.sh`, `python3 testes/pagina.py`.
+- Antes de publicar: `testes/tudo.sh` (inclui `percurso.py`, um jogador novo do corte da árvore à colheita), `python3 testes/fumaca.py --longo`, `ferramentas/publica.sh`, `python3 testes/pagina.py`.
 
-## Ramo ajustes (prefixos `NADO`, `nado`, `CTL`)
+## Ordem de montagem e donos
+`nucleo, ilha, mesas_modelos, mesas, doma, animacoes, ajudante, coordenador, plantas, arvores, lavoura, ajustes`. O jogo é sempre montado inteiro: um ramo pode chamar função de outro em tempo de jogo, sem conferir se existe.
 
-Vem por último na montagem. Dono de: escolha de mapa (só a ilha; `vale` e `serra` ficam no código para abrir mundos antigos), teclas de correr e agachar (`CTL`; o botão de correr do celular usa a tecla virtual `Correr`), volta das árvores e nado dos bichos de terra (`nadoCala` = quanto do corpo fica na água). Teste: `testes/ajustes.py`.
+- **plantas** (`PL`, `pl`): só aparência. `plGeo(cultura, 0 a 3)`, `plCanteiro()`, `plMuda(estilo)`, `plToco(estilo)`, `plChao(id)` (folhagem, cipó-do-sono, castanha e cupim da ilha), ícones das plantas, roças das vilas, cor dos troncos e luz do capim. Um material só: `plMat()`. Até uns 250 triângulos por planta.
+- **arvores** (`AR`, `ar`): corte, toco, mudas, volta de pedra e minério, tempo do dia.
+  - Toda árvore leva 6 batidas (menos com machado), dá a mesma madeira, solta 2 mudas e NÃO volta. Mais uma batida tira o toco (1 madeira). Construir em cima também tira.
+  - Muda na mão + E planta; vira árvore em 24 min; arrancar antes devolve a muda. Árvore cortada pela vila é replantada por ela.
+  - Pedra e minério voltam em 24 min no mesmo lugar, mesmo longe; dentro de construção esperam.
+  - Um dia = 24 min (`DAY_LEN` = `IL_DIA` = 1440). Salvamento de antes disso: `ramos.ilha.v` < 2, os tempos esticam ao abrir.
+  - Para os outros: `arOcupado(g, x, z, r, y, alto)` tem construção?; `arOcupa(x, z, r)` tem árvore, toco ou muda?; `arSolo(g, x, z)` por que nada se planta aqui; `arCapim(g, x, z, r, sai)` tira capim; `arAgora(g)` relógio em segundos. Evento `plantou(n, g)`.
+- **lavoura** (`LV`, `lv`): roça do jogador, itens de comida e sementes, venda nas vilas. Semente na mão + E ara 1 m e planta (segurar planta em fila); cresce pelo relógio do jogo, longe e dormindo também. `lvOcupa(x, z, r)` tem canteiro? Evento `colheu(cultura, g)`. A ordem de `LV_CULT` vai no salvamento: cultura nova entra no fim.
+- **ajustes** (`NADO`, `nado`, `CTL`): só a ilha no menu (`vale` e `serra` ficam para abrir mundos antigos), correr e agachar (o botão de correr do celular usa a tecla virtual `Correr`), nado dos bichos de terra (`nadoCala` = quanto do corpo fica na água).
+- Nada no chão pode parecer preto de dia: modelo novo usa `PLMonta` (normal puxada para cima) ou cor clara. Confira nos três níveis, do lado da sombra.
+- Alvo no chão: `RAMOS.on("alvos", ...)`, `usa` e `dica`; só ofereça plantar com semente ou muda na mão e sem outra coisa mais perto.

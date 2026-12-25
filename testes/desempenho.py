@@ -27,10 +27,10 @@ for m in mapas():
         out['medidas'][f'{m}/{n}']={'base':b,'agora':a,'mapa_novo':novo}
         print(f'{m}/{n}'+(f' (mapa novo: comparo com {velhos[0]})' if novo else ''))
         for k,(x,f) in FOLGA.items(): certo(a[k]<=b[k]*x+f,f'{m}/{n} {k}: {b[k]} -> {a[k]}')
-# lugares pesados do mapa grande e uma base cheia de mesas e bichos
+# lugares pesados do mapa grande, as vilas e uma base cheia de mesas e bichos
 def pesado(m,n):
     with abre(m,n) as j:
-        P=j.roda('''const w=G.world,hf=w.hf,H=hf.cfg.half,L=[];for(const x of [-.6,-.3,0,.3,.6])for(const z of [-.6,-.3,0,.3,.6])if(hf.H(x*H,z*H)>w.cfg.water+.5)L.push([x*H,z*H]);return L'''); pior={'ms':0,'triangulos':0,'chamadas':0}; onde={}
+        P=j.roda('''const w=G.world,hf=w.hf,H=hf.cfg.half,L=[];for(const x of [-.6,-.3,0,.3,.6])for(const z of [-.6,-.3,0,.3,.6])if(hf.H(x*H,z*H)>w.cfg.water+.5)L.push([x*H,z*H]);for(const v of w.villages)L.push([v.site.x+v.site.r+4,v.site.z]);return L'''); pior={'ms':0,'triangulos':0,'chamadas':0}; onde={}
         for x,z in P:
             j.roda(f'const p=G.player;p.x={x};p.z={z};p.y=G.world.hf.H(p.x,p.z);const s=p.stats;s.hp=s.maxHp;'); j.passa(1.5); a={'ms':min(j.passa(1),j.passa(1)),**j.custo()}
             for k in pior:

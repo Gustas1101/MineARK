@@ -85,14 +85,16 @@ const ajMesa = (g, id, ...prova) => AJ.est.f.has(id) || !!g.ms?.tem?.(id) || pro
 /* [id, ícone, título, como fazer, já fez?] na ordem do jogo */
 const AJ_PASSOS = [
   ["ferramentas", "machado", "Faça machado e picareta de pedra", "Junte madeira, pedra e fibra. Aba Fabricar.", (g) => ajTem(g, "machado", "machado_ferro") && ajTem(g, "picareta", "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
+  ["muda", "muda_tropical", "Plante uma muda de árvore", "6 batidas derrubam uma árvore: ela solta 2 mudas e não volta sozinha. Mais uma batida tira o toco. Com a muda na mão, E no chão planta. Cresce em 24 min.", (g) => AJ.est.f.has("plantou_muda")],
   ["bancada", "mesa:bancada", "Construa a bancada", "10 madeiras, 5 pedras e 5 fibras. Aba Construir.", (g) => ajMesa(g, "bancada", "bau")],
+  ["roca", "semente_cenoura", "Faça sua roça", "Semente vem de arbusto, folhagem e da banca da vila. Na mão, E no chão planta (segurar planta em fila). Pé verde: E duas vezes arranca e devolve a semente. Batata e mandioca pedem fogueira.", (g) => AJ.est.f.has("colheu_roca")],
   ["flecheiro", "zarabatana", "Tenha uma zarabatana ou um arco", "Saem na mesa do flecheiro: 15 madeiras, 6 cordas e 5 ossos.", (g) => ajTem(g, "zarabatana", "arco", "besta")],
   ["sono", "dardo_sono", "Faça munição de sono", "Colha cipó-do-sono na mata fechada e leve ao flecheiro.", (g) => ajTem(g, "dardo_sono", "flecha_sono", "cartucho_sono")],
   ["domar", "cipo_sono", "Dome uma capivara", "Atire até ela dormir, depois dê capim. Qualquer bicho vale.", () => AJ.est.d > 0],
   ["sela", "sela", "Faça uma sela", "Na selaria. De couro: cavalo e anta. Leve: pônei, cervo e ema. De carga: búfalo. Reforçada: onça e jacaré.", (g) => ajTem(g, "sela", "sela_leve", "sela_carga", "sela_reforcada", "arreio_agua")],
   ["montar", "sela_leve", "Monte no seu bicho", "Domado e com a sela certa. Boto e peixe-boi usam arreio de água.", (g) => !!(g.mec?.mount && !g.mec.mount.bravo && !g.mec.mount.rodeo)],
   ["forno", "tijolo", "Asse tijolos no forno de argila", "Barro vem da beira do rio.", (g) => ajTem(g, "tijolo")],
-  ["cobre", "minerio_cobre", "Ache cobre e estanho", "Rochas com veios na serra. Leve a picareta.", (g) => ajTem(g, "lingote_bronze") || ajTem(g, "minerio_cobre") && ajTem(g, "minerio_estanho")],
+  ["cobre", "minerio_cobre", "Ache cobre e estanho", "Rochas com veios na serra. Leve a picareta. Minério e pedra voltam no mesmo lugar em 24 min (um dia de jogo).", (g) => ajTem(g, "lingote_bronze") || ajTem(g, "minerio_cobre") && ajTem(g, "minerio_estanho")],
   ["bronze", "lingote_bronze", "Derreta bronze na forja", "3 de cobre e 1 de estanho, com carvão ou madeira.", (g) => ajTem(g, "lingote_bronze")],
   ["pic_bronze", "picareta_bronze", "Faça a picareta de bronze", "Sai na bigorna. Só ela quebra ferro.", (g) => ajTem(g, "picareta_bronze", "picareta_ferro", "picareta_aco", "picareta_titanio")],
   ["ferro", "lingote_ferro", "Derreta ferro", "Quanto mais longe da praia, mais ferro.", (g) => ajTem(g, "lingote_ferro")],
@@ -126,6 +128,8 @@ RAMOS.on("salva", (o) => {
   if (AJ.est) o.ajudante = { ok: [...AJ.est.ok], f: [...AJ.est.f], d: AJ.est.d };
 });
 RAMOS.on("fabricou", (id) => AJ.est?.f.add(id));
+RAMOS.on("plantou", () => AJ.est?.f.add("plantou_muda"));
+RAMOS.on("colheu", () => AJ.est?.f.add("colheu_roca"));
 RAMOS.on("domou", () => AJ.est && AJ.est.d++);
 RAMOS.on("tick", (dt, g) => {
   if ((AJ.t -= dt) > 0 || !AJ.est) return;
@@ -157,7 +161,7 @@ RAMOS.on("tick", (dt, g) => {
 
 /* ---------- textos de ajuda ---------- */
 {
-  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"]];
+  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"], ["E com muda ou semente", "plantar no chão"]];
   const poe = (m) => m.root.querySelector(".keys")?.insertAdjacentHTML("beforeend", novas.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join(""));
   const main = Menus.prototype.main, pause = Menus.prototype.pause;
   const toque = (m) => {

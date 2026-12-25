@@ -1,0 +1,7 @@
+[
+ {
+  "por": "24 minutos de jogo = 24 horas",
+  "acha": "const DAY_LEN = 600;",
+  "troca": "const DAY_LEN = 1440;"
+ }
+]

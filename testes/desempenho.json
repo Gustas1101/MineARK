@@ -1,0 +1,162 @@
+{
+ "pasta": "dist/tudo",
+ "quando": "2026-12-24 20:53",
+ "medidas": {
+  "ilha/medio": {
+   "base": {
+    "ms": 1.76,
+    "triangulos": 291829,
+    "chamadas": 148,
+    "carga": 1404
+   },
+   "agora": {
+    "ms": 0.36,
+    "triangulos": 162634,
+    "chamadas": 143,
+    "carga": 2155
+   },
+   "mapa_novo": true
+  },
+  "ilha/baixo": {
+   "base": {
+    "ms": 0.73,
+    "triangulos": 121186,
+    "chamadas": 66,
+    "carga": 840
+   },
+   "agora": {
+    "ms": 0.23,
+    "triangulos": 48038,
+    "chamadas": 51,
+    "carga": 1512
+   },
+   "mapa_novo": true
+  },
+  "vale/medio": {
+   "base": {
+    "ms": 1.86,
+    "triangulos": 292180,
+    "chamadas": 150,
+    "carga": 1579
+   },
+   "agora": {
+    "ms": 1.18,
+    "triangulos": 242964,
+    "chamadas": 145,
+    "carga": 1620
+   },
+   "mapa_novo": false
+  },
+  "vale/baixo": {
+   "base": {
+    "ms": 0.7,
+    "triangulos": 121096,
+    "chamadas": 66,
+    "carga": 812
+   },
+   "agora": {
+    "ms": 0.73,
+    "triangulos": 121399,
+    "chamadas": 66,
+    "carga": 892
+   },
+   "mapa_novo": false
+  },
+  "serra/medio": {
+   "base": {
+    "ms": 1.51,
+    "triangulos": 283544,
+    "chamadas": 170,
+    "carga": 1353
+   },
+   "agora": {
+    "ms": 0.93,
+    "triangulos": 241296,
+    "chamadas": 165,
+    "carga": 1324
+   },
+   "mapa_novo": false
+  },
+  "serra/baixo": {
+   "base": {
+    "ms": 0.53,
+    "triangulos": 103477,
+    "chamadas": 70,
+    "carga": 681
+   },
+   "agora": {
+    "ms": 0.47,
+    "triangulos": 103660,
+    "chamadas": 68,
+    "carga": 735
+   },
+   "mapa_novo": false
+  },
+  "ilha/medio/pior lugar": {
+   "agora": {
+    "ms": 1.19,
+    "triangulos": 399451,
+    "chamadas": 263
+   },
+   "onde": {
+    "ms": [
+     -600,
+     -300
+    ],
+    "triangulos": [
+     -300,
+     0
+    ],
+    "chamadas": [
+     -300,
+     0
+    ]
+   }
+  },
+  "vale/medio/base cheia": {
+   "antes": {
+    "ms": 1.4733333333395422,
+    "triangulos": 266111,
+    "chamadas": 143
+   },
+   "agora": {
+    "ms": 1.1033333333209157,
+    "triangulos": 283379,
+    "chamadas": 185
+   }
+  },
+  "ilha/baixo/pior lugar": {
+   "agora": {
+    "ms": 0.59,
+    "triangulos": 127494,
+    "chamadas": 99
+   },
+   "onde": {
+    "ms": [
+     -600,
+     -300
+    ],
+    "triangulos": [
+     -300,
+     300
+    ],
+    "chamadas": [
+     0,
+     0
+    ]
+   }
+  },
+  "vale/baixo/base cheia": {
+   "antes": {
+    "ms": 0.7633333333457509,
+    "triangulos": 142406,
+    "chamadas": 81
+   },
+   "agora": {
+    "ms": 0.6533333333519598,
+    "triangulos": 158618,
+    "chamadas": 109
+   }
+  }
+ }
+}

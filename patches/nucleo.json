@@ -1,0 +1,5 @@
+[
+ {"por":"avisa os ramos quando a partida está pronta","acha":"    mobileInit(this);\n","troca":"    mobileInit(this);\n    RAMOS.emit(\"init\", this, init);\n"},
+ {"por":"mais itens no jogo pedem mais espaço","acha":"  inv = new Inventory(24);","troca":"  inv = new Inventory(36);"},
+ {"por":"ramos podem oferecer alvos para a tecla E","acha":"    this.build?.considerTargets(consider);\n","troca":"    this.build?.considerTargets(consider);\n    RAMOS.emit(\"alvos\", consider, this);\n"}
+]

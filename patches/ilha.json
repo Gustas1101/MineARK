@@ -1,0 +1,5 @@
+[
+ {"por":"mapa desconhecido em save ou teste abre a Amazônia, não a ilha","acha":"const mapById = (id) => MAPS.find((m) => m.id === id) ?? MAPS[0];","troca":"const mapById = (id) => MAPS.find((m) => m.id === id) ?? MAPS.find((m) => m.id === \"vale\");"},
+ {"por":"minimapa: a base da ilha tem outro tamanho e mostra mais longe","acha":"    const g = this.mctx, S2 = 340, hf = world.hf, R = 60;","troca":"    const g = this.mctx, S2 = 340, hf = world.hf, R = hf.cfg.half > 500 ? 120 : 60;"},
+ {"por":"minimapa: escala pela largura da base","acha":"      const k = S2 / (hf.cfg.half * 2), sx = ","troca":"      const k = this.base.width / (hf.cfg.half * 2), sx = "}
+]

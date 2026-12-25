@@ -1,0 +1,15 @@
+/* doma: barras de sono e confiança, menu e bolsa. As barras antigas (torpor e confiança do cavalo) saem de cena. */
+.mc-tbar,.cv-card,.cv-ov .c{display:none!important}
+.dm-bar{position:absolute;left:0;top:0;min-width:104px;pointer-events:none;text-align:center;will-change:transform}
+.dm-bar b{display:block;font-size:12px;font-weight:700;color:#e9dcff;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:nowrap}
+.dm-bar .s,.dm-bar .c{height:7px;border-radius:4px;background:rgba(0,0,0,.6);overflow:hidden;margin:2px auto 0;width:104px;box-shadow:0 0 2px #000}
+.dm-bar i{display:block;height:100%;background:linear-gradient(90deg,#7a5cd8,#b99aff)}
+.dm-bar .c i{background:linear-gradient(90deg,#5aa83e,#b8f07a)}
+.dm-bar.fim b{color:#ffb0a6}
+.dm-serve{font-size:12px;margin:-3px 0 7px;color:#b8f07a}
+.dm-bolsa{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(94vw,430px);max-height:88vh;overflow:auto;padding:12px 14px;z-index:60}
+.dm-bolsa h3,.dm-bolsa h4{margin:0}.dm-bolsa h4{margin-top:10px}
+.dm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:5px;margin:8px 0}
+.dm-g .slot{position:relative;width:100%;aspect-ratio:1;min-width:0;height:auto}
+.dm-n{font-size:12px;color:var(--mut);margin:4px 0 0}

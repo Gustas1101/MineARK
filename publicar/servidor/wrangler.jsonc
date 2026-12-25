@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mineark-salas",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "durable_objects": { "bindings": [{ "name": "SALA", "class_name": "Sala" }] },
+  // "new_sqlite_classes" é o tipo que o plano grátis aceita
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Sala"] }]
+}

@@ -1,0 +1,6 @@
+[
+ {"por":"arco usa a munição escolhida","acha":"const ammo = p.inv.count(\"flecha\") > 0;","troca":"const ammo = p.inv.count(msMun(this, \"flecha\")) > 0;"},
+ {"por":"zarabatana usa a munição escolhida","acha":"if (p.inv.count(\"dardo\") > 0) this.shoot(\"dardo\", 1);","troca":"if (p.inv.count(msMun(this, \"dardo\")) > 0) this.shoot(\"dardo\", 1);"},
+ {"por":"ferramenta de metal também coleta","acha":"const hold = p.heldItem;","troca":"const hold = msFerr(p.heldItem);"},
+ {"por":"dica de ferramenta certa vale para as de metal","acha":"const tool = t.n.type === \"tree\" && p.heldItem === \"machado\" || t.n.type === \"rock\" && p.heldItem === \"picareta\";","troca":"const tool = t.n.type === \"tree\" && msFerr(p.heldItem) === \"machado\" || t.n.type === \"rock\" && msFerr(p.heldItem) === \"picareta\";"}
+]

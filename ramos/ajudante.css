@@ -1,0 +1,26 @@
+/* [ajudante] */
+.aj-passos{margin-bottom:14px}
+.aj-passos h3 small{font-size:13px;font-weight:400;color:var(--mut);margin-left:6px}
+.aj-passos .prog{margin:4px 0 8px}
+.aj-p{display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px;align-items:center;padding:7px 10px;margin-top:6px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.aj-p svg{width:34px;height:34px;display:block}
+.aj-p b{display:block;line-height:1.2}
+.aj-p small{display:block;color:var(--mut);font-size:13px;line-height:1.3;margin-top:2px}
+.aj-p.ja{border-color:var(--gold);background:rgba(217,180,74,.12)}
+.aj-p.dep{opacity:.72}
+.aj-p.ok{grid-template-columns:24px minmax(0,1fr);padding:3px 8px;border-color:transparent;background:none}
+.aj-p.ok svg{width:22px;height:22px}
+.aj-p.ok b{font-weight:500;color:var(--mut)}
+.aj-p.ok b::after{content:" ✓";color:var(--green)}
+.aj-passos summary{cursor:pointer;color:var(--mut);padding:8px 2px;font-size:14px}
+.aj-pausa{margin:14px 0 0;text-align:left}
+html.touch.aj-modal #touch-ui{display:none}
+html.touch .aj-janela,html.touch .aj-janela *{touch-action:pan-x pan-y}
+#touch-ui .tb[data-act="municao"]{border-color:#b79bf5}
+#touch-ui.aj-mont .tb[data-act="aim"]{border-color:var(--gold2)}
+html.touch .aj-passos summary{min-height:40px;display:flex;align-items:center}
+/* tela baixa: sem isto o título da pausa fica cortado em cima */
+.screen{align-items:safe center}
+#touch-ui.aj-mont ~ #hud .ms-mun{display:none}
+#touch-ui.aj-agua .tb[data-act="crouch"]{display:none}
+#touch-ui .tb[data-act="mergulho"]{border-color:#7cc8ff;--d:58px}

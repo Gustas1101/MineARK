@@ -1,0 +1,22 @@
+[
+ {"por": "Shift agacha, W duas vezes corre", "acha": "p.update(dt, mv, inp.down(\"ShiftLeft\") || inp.down(\"ShiftRight\"), !blockMove && inp.down(\"Space\"), this.cam.yaw, this.cam.fp, !blockMove && (inp.down(\"ControlLeft\") || inp.down(\"ControlRight\")));", "troca": "p.update(dt, mv, CTL.correr(inp), !blockMove && inp.down(\"Space\"), this.cam.yaw, this.cam.fp, !blockMove && CTL.agachar(inp));"},
+ {"por": "celular: correr sozinho usa a tecla virtual", "acha": "if (MB.S.autoRun && mag > 0.97) want.add(\"ShiftLeft\");", "troca": "if (MB.S.autoRun && mag > 0.97) want.add(\"Correr\");"},
+ {"por": "bicho perde velocidade na água", "acha": "  const s = Math.min(d, sp * dt);\n  let dirA", "troca": "  sp = nadoFreio(a, w, sp);\n  const s = Math.min(d, sp * dt);\n  let dirA"},
+ {"por": "bicho que nada atravessa a água", "acha": "    if (!allowWater && w.hf.waterDepth(nx, nz) > 0.6) continue;", "troca": "    if (!allowWater && w.hf.waterDepth(nx, nz) > 0.6 && !nadoPode(a.sp)) continue;"},
+ {"por": "montaria: começa a nadar na linha de flutuação do bicho", "acha": "const swimDepth = sp.plan === \"crocodilo\" ? 0.35 : sp.size * 0.36;", "troca": "const swimDepth = nadoFundo(a);\n    a.nadoT = (a.nadoT ?? a.id) + dt;"},
+ {"por": "montaria: boia com o corpo na água", "acha": "const ty = Math.max(gy, water2 - (sp.plan === \"crocodilo\" ? 0.28 : sp.size * 0.33));", "troca": "const ty = Math.max(gy, nadoAlvo(a, hf));"},
+ {"por": "texto dos controles", "acha": "ndar\"], [\"Shift\", \"correr\"], [\"Espa", "troca": "ndar\"], [\"W duas vezes\", \"correr\"], [\"Shift\", \"agachar\"], [\"Espa"},
+ {"por": "texto dos controles", "acha": "ndar\"], [\"Shift\", \"correr\"], [\"E / ", "troca": "ndar\"], [\"W duas vezes\", \"correr\"], [\"Shift\", \"agachar\"], [\"E / "},
+ {"por": "texto dos controles", "acha": "<kbd>Shift</kbd> correr", "troca": "<kbd>W</kbd> duas vezes: correr · <kbd>Shift</kbd> agachar"},
+ {"por": "texto dos controles", "acha": "Shift galopa gastando estamina", "troca": "W duas vezes galopa gastando estamina"},
+ {"por": "texto dos controles", "acha": "E ou Ctrl para descer", "troca": "E para descer"},
+ {"por": "texto dos controles", "acha": "· Ctrl desce · Shift galope", "troca": "· W duas vezes galope"},
+ {"por": "texto dos controles", "acha": " Agache (Ctrl), chegue", "troca": " Agache (Shift), chegue"},
+ {"por": "texto dos controles", "acha": "ele galopa com Shift", "troca": "ele galopa com dois toques no W"},
+ {"por": "texto dos controles", "acha": "Chegue agachado (Ctrl), devagar e pela", "troca": "Chegue agachado (Shift), devagar e pela"},
+ {"por": "texto dos controles", "acha": "ele galopa (Shift)", "troca": "ele galopa (W duas vezes)"},
+ {"por": "texto dos controles", "acha": "gachado (Ctrl).\", k = ", "troca": "gachado (Shift).\", k = "},
+ {"por": "texto dos controles", "acha": "\"Agache (Ctrl), chegue", "troca": "\"Agache (Shift), chegue"},
+ {"por": "texto dos controles", "acha": "Ctrl mergulha", "troca": "Shift mergulha"},
+ {"por": "árvore cortada não deixa parede invisível", "acha": "solid: () => n.type === \"tree\" || n.type === \"rock\" && n.amt >= 1 });", "troca": "solid: () => (n.type === \"tree\" || n.type === \"rock\") && n.amt >= 1 });"}
+]

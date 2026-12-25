@@ -45,3 +45,7 @@ Maquete da ilha (visual e formas aprovados): /home/claude/ilha2/index.html (cód
 - Nada de laço grande num quadro só: `ILMundo.obra` é um gerador que gasta 1,5 ms por vez. Copas a mais de 88 m usam o modelo simples.
 - Nenhuma espécie pode faltar na ilha: `IL_MIN` garante grupos em todos os níveis gráficos. Espécie nova entra em `IL_FAUNA` e em `DM_ESP`.
 - Antes de publicar: `testes/tudo.sh`, `python3 testes/fumaca.py --longo`, `ferramentas/publica.sh`, `python3 testes/pagina.py`.
+
+## Ramo ajustes (prefixos `NADO`, `nado`, `CTL`)
+
+Vem por último na montagem. Dono de: escolha de mapa (só a ilha; `vale` e `serra` ficam no código para abrir mundos antigos), teclas de correr e agachar (`CTL`; o botão de correr do celular usa a tecla virtual `Correr`), volta das árvores e nado dos bichos de terra (`nadoCala` = quanto do corpo fica na água). Teste: `testes/ajustes.py`.

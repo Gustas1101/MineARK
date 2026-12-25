@@ -1668,7 +1668,7 @@ class ILMundo {
   }
 }
 const IL_SOLIDO = /* @__PURE__ */ new Set(["tree", "rock", "seringueira", "cupim"]);
-const ilSolido = (n) => n.deco ? () => n.amt > 0 : n.type === "tree" || n.type === "seringueira" ? () => true : IL_SOLIDO.has(n.type) || n.type.startsWith("min_") ? () => n.amt >= 1 : () => false;
+const ilSolido = (n) => n.deco ? () => n.amt > 0 : n.type === "seringueira" ? () => true : n.type === "tree" ? () => n.amt >= 1 : IL_SOLIDO.has(n.type) || n.type.startsWith("min_") ? () => n.amt >= 1 : () => false;
 /* ---------- bichos por região ---------- */
 S2("caranguejo", "Caranguejo-uçá", "aranha", "chao", "arisco", 0.32, 6, 0.6, 2.4, 0, 0, 2, 5, 3, 13191722, 9057818, "Mora em tocas na areia e corre de lado quando alguém chega.", { drops: { carne_crua: 1 } });
 S2("escorpiao", "Escorpião-preto", "aranha", "chao", "defensivo", 0.38, 14, 0.6, 2.2, 9, 1.6, 1, 2, 3, 2500134, 5916218, "Vive no escuro das cavernas. A ferroada tem veneno.", { veneno: true, venenoDps: 1.2, venenoT: 6, drops: { veneno: 1 } });

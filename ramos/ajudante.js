@@ -157,7 +157,7 @@ RAMOS.on("tick", (dt, g) => {
 
 /* ---------- textos de ajuda ---------- */
 {
-  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Ctrl", "mergulhar com boto e peixe-boi"]];
+  const novas = [["Botão direito", "mirar, defender, especial do bicho"], ["T", "trocar munição"], ["E", "abrir mesas e baús, montar e descer"], ["Shift", "agachar; com boto e peixe-boi, mergulhar"]];
   const poe = (m) => m.root.querySelector(".keys")?.insertAdjacentHTML("beforeend", novas.map(([k, t]) => `<div><kbd>${k}</kbd>${t}</div>`).join(""));
   const main = Menus.prototype.main, pause = Menus.prototype.pause;
   const toque = (m) => {

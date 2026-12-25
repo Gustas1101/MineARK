@@ -14,8 +14,8 @@ with sync_playwright() as pw:
         c=b.new_context(viewport={'width':640,'height':400}); c.route(lambda u:'127.0.0.1' not in u,lambda r:r.abort()); c.add_init_script("try{localStorage.setItem('sc_graficos','baixo')}catch(e){}")
         p=c.new_page(); p.set_default_timeout(90000); p.on('pageerror',lambda e:erros.append(str(e)[:300])); p.on('console',lambda m:erros.append(m.text[:300]) if m.type=='error' and 'ERR_FAILED' not in m.text else None); p.goto(U); return p
     ev=lambda p,js:p.evaluate("(c)=>window.__e('(()=>{const G=game;'+c+'\\n})()')",js)
-    for mapa in ('ilha','vale'):
-        a=pag(); a.click('[data-a="online"]'); a.click('[data-a="abrir"]'); a.click(f'.mapcard[data-m="{mapa}"]'); a.click('[data-a="go"]')
+    for mapa in ('ilha',):
+        a=pag(); a.click('[data-a="online"]'); a.click('[data-a="abrir"]')
         a.fill('#pn','Dono'); a.click('[data-a="go"]')
         a.wait_for_function("()=>window.__net.vivo&&window.__game()"); cod=a.evaluate('window.__net.codigo'); certo(ev(a,'return G.world.cfg.id')==mapa,f'{mapa}: dono no mapa certo')
         # o dono vai para longe da praia, com uma arma nova na mao

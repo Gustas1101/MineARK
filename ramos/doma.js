@@ -193,14 +193,14 @@ const dmNada = (sp) => sp.habitat === "agua" && sp.id !== "ariranha";
 }
 const DM_DICAS = {
   near_nocaute: "Todo bicho pode ser domado. 1) Faça dormir com dardo sonífero (zarabatana) ou flecha sonífera. 2) Aperte E para deixar comida. 3) Se o sono estiver acabando, mais um dardo. Aparece a barra roxa (sono) e a verde (confiança).",
-  cav_near: "Cavalos e pôneis andam em manada e são ariscos. Agache (Ctrl), chegue devagar e acerte dardos soníferos: a manada dispara, mas quem levou dardo vai ficando lento até dormir.",
+  cav_near: "Cavalos e pôneis andam em manada e são ariscos. Agache (Shift), chegue devagar e acerte dardos soníferos: a manada dispara, mas quem levou dardo vai ficando lento até dormir.",
   cav_bolt: "Assustou! Correr, chegar de frente ou levar carne crua espanta a manada. Agachado e parado, o alerta baixa.",
   cav_vindo: null, cav_bare: null, cav_halter: null, cav_rodeo: null, cav_tamed: null, craft_cabresto: null, needclub: null, knock: null, ko: null,
   menu: "Menu do bicho: use as teclas 1 a 9 ou toque na linha. E monta (com sela) ou fecha.",
   tamed: "Bicho domado! E nele dá ordens (seguir, ficar, vaguear e postura) e mostra para que ele serve. Dê comida de vez em quando.",
   craft_sela: "Sela de couro: serve em cavalo e anta. E no bicho domado → Selar. Depois E de novo para montar.",
   craft_capim: "Feixe de capim: comida de cervo, veado, capivara e peixe-boi. Use para domar e para alimentar.",
-  ride: "Montado: W/S acelera e freia, A/D vira, Shift corre (gasta o fôlego dele), Espaço pula (quem pula). Clique ataca com o golpe do bicho e o botão direito usa o especial. E desce. Suas armas ficam guardadas."
+  ride: "Montado: W/S acelera e freia, A/D vira, W duas vezes corre (gasta o fôlego dele), Espaço pula (quem pula). Clique ataca com o golpe do bicho e o botão direito usa o especial. E desce. Suas armas ficam guardadas."
 };
 const DM_TIRO = { sono: false }; // verdadeiro enquanto uma munição de sono acerta: ela não conta como pancada
 /** Estado do ramo na partida. */
@@ -439,7 +439,7 @@ function dmAlimenta(sys, a) {
     const k = "<kbd>E</kbd>", mut = (s) => `<span style="color:var(--mut)">${s}</span>`, m = this.mount;
     if (m && !m.bravo) {
       const T = m.T;
-      return `${k}Descer ${mut(`· <kbd>Clique</kbd> ${esc(T.golpe?.[1] ?? "")} · <kbd>Botão dir.</kbd> ${esc(T.esp?.[1] ?? "")}${T.agua ? " · Ctrl mergulha · Espaço sobe" : T.jump ? " · Espaço pula" : ""}`)}`;
+      return `${k}Descer ${mut(`· <kbd>Clique</kbd> ${esc(T.golpe?.[1] ?? "")} · <kbd>Botão dir.</kbd> ${esc(T.esp?.[1] ?? "")}${T.agua ? " · Shift mergulha · Espaço sobe" : T.jump ? " · Espaço pula" : ""}`)}`;
     }
     const a = t && t.kind === "animal" && t.a.hp > 0 ? t.a : null;
     if (a && !a.pet && DM_ESP[a.sp.id]) {

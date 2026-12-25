@@ -30,8 +30,8 @@ Abra o `index.html` do jogo montado por um servidor web. Abrir com dois cliques 
 | Tecla | Ação |
 |---|---|
 | WASD | andar |
-| Shift | correr ou galopar |
-| Ctrl | agachar; com boto ou peixe-boi, mergulhar |
+| W duas vezes | correr ou galopar, até soltar o W |
+| Shift | agachar; nadando ou com boto e peixe-boi, mergulhar |
 | Espaço | pular |
 | E | interagir, domar, montar ou descer, abrir mesas e baús |
 | Clique | atacar ou coletar; montado, ataque do bicho |

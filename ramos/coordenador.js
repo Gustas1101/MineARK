@@ -34,11 +34,11 @@ function coCopa(k) {
   return voxMesh([...C.values()].filter((e) => e.n >= min).map((e) => e.c), t * 2, [-0.5, 0, -0.5]);
 }
 {
-  /* árvore de enfeite derrubada: a altura zero deixava uma placa preta no chão */
+  /* árvore derrubada some inteira: antes sobrava uma placa ou um toco preto no chão */
   const tm = ilVeg0.prototype.treeMats;
   ilVeg0.prototype.treeMats = function(n) {
     const r = tm.call(this, n);
-    if (n.deco && n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
+    if (n.amt < 1) r.trunk.makeScale(0, 0, 0).setPosition(n.x, n.y - 5, n.z);
     return r;
   };
 }
